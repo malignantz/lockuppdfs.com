@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import worker from '../../workers/lockup-visits';
 import { readFileSync } from 'node:fs';
 import { USAGE_EVENTS } from '../../src/lib/site/usage-events';
-import { GIVE_URL, giveClick, isPageView, languageOf, pageview, referrerOf, send, TIMEOUT_MS, type Env } from '../../workers/visits';
+import { fromMachine, GIVE_URL, giveClick, isGiveClick, isPageView, usageOf, languageOf, pageview, referrerOf, send, TIMEOUT_MS, type Env } from '../../workers/visits';
 
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36';
 const nav = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', 'user-agent': UA };
@@ -52,6 +52,34 @@ describe('what counts as a page view', () => {
 		expect(isPageView(req('/', { accept: 'text/html,application/xhtml+xml,*/*;q=0.8' }), ok())).toBe(true);
 		expect(isPageView(req('/', { accept: '*/*' }), ok())).toBe(false);
 		expect(isPageView(req('/', {}), ok())).toBe(false);
+	});
+});
+
+describe('hosting networks and crawlers', () => {
+	const at = (cf: Record<string, unknown>, path = '/', headers: Record<string, string> = nav, method = 'GET') =>
+		Object.assign(req(path, headers, method), { cf }) as Request;
+
+	it('skips requests from cloud and hosting networks and verified crawlers', () => {
+		for (const asn of [16509, 15169, 8075, 45102, 132203, 14061, 24940, 16276]) {
+			expect(fromMachine(at({ asn }))).toBe(true);
+			expect(isPageView(at({ asn }), ok())).toBe(false);
+		}
+		expect(isPageView(at({ asn: 7922, verifiedBotCategory: 'Search Engine Crawler' }), ok())).toBe(false);
+		expect(isGiveClick(at({ asn: 16509 }, '/give'))).toBe(false);
+	});
+
+	it('still counts home and phone networks and Private Relay (Cloudflare, Akamai, Fastly)', () => {
+		for (const asn of [7922, 21928, 7018, 13335, 36183, 54113]) expect(isPageView(at({ asn }), ok())).toBe(true);
+		expect(isPageView(at({ asn: 7922, verifiedBotCategory: '' }), ok())).toBe(true);
+		expect(isPageView(req('/'), ok())).toBe(true);
+	});
+
+	it('does not count tool use from a hosting network', async () => {
+		const r = Object.assign(
+			new Request('https://lockuppdfs.com/use', { method: 'POST', headers: { origin: 'https://lockuppdfs.com', 'content-type': 'application/json' }, body: JSON.stringify({ name: 'open-pdf' }) }),
+			{ cf: { asn: 16509 } }
+		) as Request;
+		expect(await usageOf(r)).toBeNull();
 	});
 });
 
