@@ -54,9 +54,10 @@ export interface Pageview {
 	};
 }
 
-/** A real page load: a GET navigation to a page, not a prefetch, prerender or background fetch. */
+/** A real page load: a GET navigation to a page, not a prefetch, prerender or background fetch, and not from a hosting network. */
 export function isPageView(request: Request, response: Response): boolean {
 	if (request.method !== 'GET') return false;
+	if (fromMachine(request)) return false;
 	if (response.status !== 200 && response.status !== 304) return false;
 	if (!PAGES.has(new URL(request.url).pathname)) return false;
 	const h = request.headers;
@@ -67,6 +68,56 @@ export function isPageView(request: Request, response: Response): boolean {
 	if (mode !== null || dest !== null) return mode === 'navigate' && (dest === null || dest === 'document');
 	// No fetch metadata (older browsers): count only requests that ask for a page.
 	return (h.get('accept') ?? '').includes('text/html');
+}
+
+/**
+ * Networks of hosting and cloud companies: requests from them are scanners, crawlers and
+ * uptime checkers, not people, so they are served as usual but not counted. A new domain
+ * gets visited by many such tools (they read the certificate logs), and because counting
+ * happens here, not in the browser, a tool that never runs the page would otherwise count
+ * as a visit. Most of them send a normal browser User-Agent, so Umami's own bot check
+ * passes them. Not listed on purpose: Cloudflare (13335), Akamai (36183) and Fastly
+ * (54113), which carry iCloud Private Relay and WARP, so real iPhone visitors come from them.
+ */
+export const HOSTING_ASNS = new Set([
+	16509, 14618, 8987, // Amazon
+	15169, 396982, 19527, 36492, // Google
+	8075, 8068, 8069, // Microsoft
+	45102, 37963, 24429, 134963, // Alibaba
+	132203, 45090, // Tencent
+	136907, 55990, // Huawei Cloud
+	38365, 55967, // Baidu
+	135377, // UCloud
+	31898, // Oracle
+	14061, // DigitalOcean
+	63949, // Akamai Connected Cloud (Linode)
+	20473, // Vultr
+	24940, 213230, // Hetzner
+	16276, // OVH
+	12876, // Scaleway
+	51167, // Contabo
+	60781, 28753, 16265, 30633, // Leaseweb
+	9009, // M247
+	212238, 60068, // Datacamp / CDN77
+	62240, // Clouvider
+	396356, // Latitude.sh
+	200651, 199524, // Flokinet, G-Core
+	36352, 46664, 40065, 46606, // ColoCrossing, VolumeDrive, CNSERVERS, Unified Layer
+	63023, 26347 // GTHost, Dreamhost
+]);
+
+/** What Cloudflare tells the Worker about where a request came from (request.cf). */
+interface Where {
+	asn?: number;
+	verifiedBotCategory?: string;
+}
+
+/** A request from a hosting network or a known crawler: served, never counted. */
+export function fromMachine(request: Request): boolean {
+	const cf = (request as Request & { cf?: Where }).cf;
+	if (!cf) return false;
+	if (cf.verifiedBotCategory) return true;
+	return typeof cf.asn === 'number' && HOSTING_ASNS.has(cf.asn);
 }
 
 /** Origin + path of a Referer header, or undefined if there is none or it is not a web address. */
@@ -141,6 +192,7 @@ export function giveClick(request: Request, website: string): Pageview {
 /** A person following the link, not a prefetch or a link checker's HEAD. */
 export function isGiveClick(request: Request): boolean {
 	if (request.method !== 'GET') return false;
+	if (fromMachine(request)) return false;
 	const h = request.headers;
 	const purpose = `${h.get('sec-purpose') ?? ''} ${h.get('purpose') ?? ''} ${h.get('x-moz') ?? ''}`.toLowerCase();
 	return !/prefetch|prerender|preview/.test(purpose);
@@ -182,6 +234,7 @@ async function smallBody(request: Request, max: number): Promise<string | null> 
  */
 export async function usageOf(request: Request): Promise<UsageEvent | null> {
 	if (request.method !== 'POST') return null;
+	if (fromMachine(request)) return null;
 	const h = request.headers;
 	const origin = h.get('origin');
 	const own = origin !== null ? origin === new URL(request.url).origin : h.get('sec-fetch-site') === 'same-origin';
