@@ -4,19 +4,47 @@
 	/** Font size the widths are measured at. */
 	const MEASURE_PX = 100;
 	let ctx: CanvasRenderingContext2D | null | undefined;
-	const widths = new WeakMap<object, number>();
+	const widths = new Map<string, number>();
 
-	/** Width of a line's text at MEASURE_PX in the layer's font (canvas, no layout). */
-	function measure(line: { text: string }): number {
-		let w = widths.get(line);
+	/** Width of `text` at MEASURE_PX in the layer's font (canvas, no layout, no kerning). */
+	function measure(text: string): number {
+		let w = widths.get(text);
 		if (w !== undefined) return w;
 		if (ctx === undefined) {
 			ctx = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
-			if (ctx) ctx.font = `${MEASURE_PX}px sans-serif`;
+			if (ctx) {
+				ctx.font = `${MEASURE_PX}px sans-serif`;
+				ctx.fontKerning = 'none';
+			}
 		}
-		w = ctx ? ctx.measureText(line.text).width : line.text.length * MEASURE_PX * 0.5;
-		widths.set(line, w);
+		w = ctx ? ctx.measureText(text).width : text.length * MEASURE_PX * 0.5;
+		if (widths.size > 20_000) widths.clear();
+		widths.set(text, w);
 		return w;
+	}
+
+	/**
+	 * A Range over characters start..end of a layer line element (the line's text is split
+	 * into several text nodes, one per word, space and mark), or null.
+	 */
+	export function lineRange(line: Element, start: number, end: number): Range | null {
+		const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+		const r = new Range();
+		let at = 0;
+		let started = false;
+		for (let t = walk.nextNode() as Text | null; t; t = walk.nextNode() as Text | null) {
+			const len = t.length;
+			if (!started && start <= at + len) {
+				r.setStart(t, start - at);
+				started = true;
+			}
+			if (started && end <= at + len) {
+				r.setEnd(t, end - at);
+				return r;
+			}
+			at += len;
+		}
+		return null;
 	}
 </script>
 
@@ -28,8 +56,10 @@
 	 *
 	 * One element per line (words joined by single spaces, so a phrase within a line
 	 * matches and two lines never run together), laid over the line's box: the text is
-	 * set at the line's height and squeezed or stretched along the line to its length
-	 * (measured once on a canvas), turned with the page. All of it in a fixed
+	 * set at the line's height, turned with the page, and each word and each space gets
+	 * the letter spacing that makes it as long as its box or gap on the page (widths
+	 * measured on a canvas), so a match is highlighted over the word on the page, not
+	 * where an even spread of the line's letters would put it. All of it in a fixed
 	 * 1000-px-wide frame scaled to the page, so font sizes stay ordinary (no minimum font
 	 * size or phone text autosizing interferes) and range rectangles are exact.
 	 *
@@ -46,19 +76,61 @@
 	const height = $derived(REF / (aspect > 0 ? aspect : 1));
 	const scale = $derived(w > 0 ? w / REF : 0.2);
 
+	const thickOf = (l: LayerLine) => (l.angle === 0 || l.angle === 180 ? l.box.h * height : l.box.w * REF);
+
 	function lineStyle(l: LayerLine): string {
 		const b = l.box;
-		const flat = l.angle === 0 || l.angle === 180;
-		const along = flat ? b.w * REF : b.h * height;
-		const thick = flat ? b.h * height : b.w * REF;
+		const thick = thickOf(l);
 		const cx = (b.x + b.w / 2) * REF;
 		const cy = (b.y + b.h / 2) * height;
-		const natural = (measure(l) * thick) / MEASURE_PX;
-		const sx = natural > 0 ? along / natural : 1;
 		return (
 			`left:${cx.toFixed(2)}px;top:${cy.toFixed(2)}px;font-size:${thick.toFixed(2)}px;line-height:${thick.toFixed(2)}px;` +
-			`transform:rotate(${l.angle}deg) scaleX(${sx.toFixed(4)}) translate(-50%,-50%)`
+			`transform:rotate(${l.angle}deg) translate(-50%,-50%)`
 		);
+	}
+
+	/** Start and length of a word box along the line's writing direction, frame px from the line's start. */
+	function along(l: LayerLine, w: LayerLine['box']): [number, number] {
+		const b = l.box;
+		if (l.angle === 0) return [(w.x - b.x) * REF, w.w * REF];
+		if (l.angle === 180) return [(b.x + b.w - (w.x + w.w)) * REF, w.w * REF];
+		if (l.angle === 90) return [(w.y - b.y) * height, w.h * height];
+		return [(b.y + b.h - (w.y + w.h)) * height, w.h * height];
+	}
+
+	type Piece = { text: string; ls: number; mark: 0 | 1 | 2 };
+
+	/** The line cut into words and spaces (and match marks), each with the letter spacing (px) that sets it over its place on the page. */
+	function pieces(l: LayerLine, hits: readonly { start: number; end: number; current: boolean }[] = []): Piece[] {
+		const thick = thickOf(l);
+		const nat = (t: string) => (measure(t) * thick) / MEASURE_PX;
+		// Runs: [from, to, letter spacing].
+		const runs: [number, number, number][] = [];
+		const n = l.starts.length;
+		for (let k = 0; k < n; k++) {
+			const s0 = l.starts[k];
+			const e0 = k + 1 < n ? l.starts[k + 1] - 1 : l.text.length;
+			const word = l.text.slice(s0, e0);
+			const [a0, len] = along(l, l.words[k]);
+			runs.push([s0, e0, word.length ? (len - nat(word)) / word.length : 0]);
+			if (k + 1 < n) {
+				const [a1] = along(l, l.words[k + 1]);
+				runs.push([e0, e0 + 1, a1 - (a0 + len) - nat(' ')]);
+			}
+		}
+		const cuts = new Set<number>();
+		for (const h of hits) cuts.add(h.start).add(h.end);
+		const out: Piece[] = [];
+		for (const [from, to, ls] of runs) {
+			let at = from;
+			const edges = [...cuts].filter((c) => c > from && c < to).sort((x, y) => x - y);
+			for (const c of [...edges, to]) {
+				const h = hits.find((x) => x.start <= at && at < x.end);
+				out.push({ text: l.text.slice(at, c), ls, mark: h ? (h.current ? 2 : 1) : 0 });
+				at = c;
+			}
+		}
+		return out;
 	}
 
 	/** Without the Custom Highlight API: this page's matches, painted with marks. */
@@ -73,24 +145,13 @@
 		return m;
 	});
 
-	function pieces(text: string, hits: { start: number; end: number; current: boolean }[]) {
-		const out: { text: string; mark: 0 | 1 | 2 }[] = [];
-		let at = 0;
-		for (const h of hits) {
-			if (h.start > at) out.push({ text: text.slice(at, h.start), mark: 0 });
-			out.push({ text: text.slice(h.start, h.end), mark: h.current ? 2 : 1 });
-			at = h.end;
-		}
-		if (at < text.length) out.push({ text: text.slice(at), mark: 0 });
-		return out;
-	}
 </script>
 
 <div class="text-layer" aria-hidden="true" data-find-page={pageId} bind:clientWidth={w}>
 	<div class="frame" style:width="{REF}px" style:height="{height}px" style:transform="scale({scale})">
 		{#each lines as l, i (l)}
 			{@const hits = byLine.get(i)}
-			<div class="ln" data-l={i} style={lineStyle(l)}>{#if hits}{#each pieces(l.text, hits) as p, k (k)}{#if p.mark}<mark class:current={p.mark === 2}>{p.text}</mark>{:else}{p.text}{/if}{/each}{:else}{l.text}{/if}</div>
+			<div class="ln" data-l={i} style={lineStyle(l)}>{#each pieces(l, hits) as p, k (k)}{#if p.mark}<mark class:current={p.mark === 2} style:letter-spacing="{p.ls.toFixed(3)}px">{p.text}</mark>{:else}<span style:letter-spacing="{p.ls.toFixed(3)}px">{p.text}</span>{/if}{/each}</div>
 		{/each}
 	</div>
 </div>
@@ -124,8 +185,9 @@
 		font-family: sans-serif;
 		font-weight: 400;
 		font-style: normal;
-		letter-spacing: 0;
 		word-spacing: 0;
+		font-kerning: none;
+		font-variant-ligatures: none;
 		text-transform: none;
 		-webkit-text-size-adjust: none;
 		text-size-adjust: none;

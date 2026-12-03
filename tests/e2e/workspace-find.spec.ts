@@ -2,6 +2,7 @@
 // (Ctrl/Cmd+F) finds words on any page of the grid, and a Find bar that counts matches
 // and steps through them (the phone's way, and page to page in the editor).
 // Corpus: find-text.pdf (tests/corpus/generate-find.mjs).
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Page, TestInfo } from '@playwright/test';
 import { test, expect } from './fixtures';
@@ -180,4 +181,28 @@ test('a document without text: Find is not offered on a desktop; on a phone Find
 	await expect(bar(page).getByTestId('find-note')).toHaveText('No searchable text in this document.', { timeout: 30_000 });
 	await field(page).press('Escape');
 	await expect(page.locator('[data-testid^="find-open"]')).toHaveCount(0);
+});
+
+test('a match late in a line is highlighted over the word on the page, in fonts narrower or wider than the layer’s', async ({ page }, info) => {
+	test.skip(isPhone(info), 'desktop only');
+	const last = (JSON.parse(readFileSync(corpus('manifest.json'), 'utf8'))['find-fonts.pdf'] as { last: { word: string; x: number; w: number }[] }).last;
+	await open(page, 'find-fonts.pdf', 1);
+	await page.getByRole('option').nth(0).dblclick();
+	await expect(page.getByTestId('editor-page')).toBeVisible();
+	await page.getByRole('dialog').locator('[data-testid^="find-open"]:visible').click();
+	for (const { word, x, w } of last) {
+		await field(page).fill(word);
+		await expect(count(page)).toHaveText(/^1 of 1/, { timeout: 30_000 });
+		// Edges of the highlight (the word's box: its glyphs, as the font put them, plus the
+		// text reader's 0.1 em margin each side) within 1 pt. An even spread of the line's
+		// letters in the layer's sans-serif put them 2.2 to 2.5 pt off here.
+		const edges = () =>
+			page.evaluate(() => {
+				const range = [...(CSS.highlights.get('find-current') as unknown as Set<Range>)][0];
+				const b = range?.getBoundingClientRect();
+				const p = document.querySelector('[data-testid="editor-page"]')!.getBoundingClientRect();
+				return b ? [((b.x - p.x) / p.width) * 612, ((b.right - p.x) / p.width) * 612] : [NaN, NaN];
+			});
+		await expect.poll(async () => (await edges()).every((v, i) => Math.abs(v - [x - 1.2, x + w + 1.2][i]) < 1), { message: word }).toBe(true);
+	}
 });

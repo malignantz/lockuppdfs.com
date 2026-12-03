@@ -2827,5 +2827,21 @@
 	"blackout-hidden.pdf": {
 		"pages": 5,
 		"note": "Mark for blackout: \"Jane Doe\" in a form field (p1), a comment (p2), below the crop (p4), hyphenated (p5); p3 a picture with no text"
+	},
+	"find-fonts.pdf": {
+		"pages": 1,
+		"note": "Find: a Times line and a Courier line at 12 pt from x = 72 on a 612 pt page; last word of each (x and width in pt)",
+		"last": [
+			{
+				"word": "crossing",
+				"x": 325.86,
+				"w": 40
+			},
+			{
+				"word": "tune-up",
+				"x": 410.4,
+				"w": 50.4
+			}
+		]
 	}
 }

@@ -18,6 +18,7 @@
 	import { findStatus } from './status';
 	import { rangeBox, type LayerLine } from './lines';
 	import MarkBlackout from './MarkBlackout.svelte';
+	import { lineRange } from './TextLayer.svelte';
 	import { used } from '../site/usage';
 	import type { StampBox } from '../core/types';
 
@@ -169,12 +170,9 @@
 		const now: Range[] = [];
 		hs.forEach((h, i) => {
 			for (const layer of layers.get(ids[h.page]) ?? []) {
-				const t = layer.firstElementChild?.children[h.line]?.firstChild;
-				if (!(t instanceof Text)) continue;
-				const r = new Range();
-				r.setStart(t, Math.min(h.start, t.length));
-				r.setEnd(t, Math.min(h.end, t.length));
-				(i === cur ? now : all).push(r);
+				const line = layer.firstElementChild?.children[h.line];
+				const r = line ? lineRange(line, h.start, h.end) : null;
+				if (r) (i === cur ? now : all).push(r);
 			}
 		});
 		const currentHl = new Highlight(...now);

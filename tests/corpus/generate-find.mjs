@@ -14,6 +14,10 @@
  * find-none.pdf: two pages of drawn shapes and no text (not a scan either), so Find has
  * nothing to offer.
  *
+ * find-fonts.pdf: one page, a line in Times and a line in Courier, whose letters are
+ * narrower or wider than the invisible layer's own sans-serif: a match late in the line
+ * must still be highlighted over the word (manifest: where the last word of each line is).
+ *
  * Called from generate.mjs (one line), or on its own to (re)write only this file:
  *   node tests/corpus/generate-find.mjs
  * which merges its entry into the existing manifest.json.
@@ -71,7 +75,28 @@ export async function findNone() {
 	return doc.save({ useObjectStreams: false });
 }
 
+export const FONT_LINES = [
+	{ font: StandardFonts.TimesRoman, text: 'It was nearly dark when the wagon reached the river crossing', y: 600 },
+	{ font: StandardFonts.Courier, text: 'Labor (hours) and parts for the annual furnace tune-up', y: 560 }
+];
+
+export async function findFonts() {
+	const doc = await PDFDocument.create({ updateMetadata: false });
+	const p = doc.addPage([612, 792]);
+	const last = [];
+	for (const l of FONT_LINES) {
+		const font = await doc.embedFont(l.font);
+		p.drawText(l.text, { x: 72, y: l.y, size: 12, font });
+		const word = l.text.split(' ').at(-1);
+		const x = 72 + font.widthOfTextAtSize(l.text.slice(0, l.text.length - word.length), 12);
+		last.push({ word, x: Math.round(x * 100) / 100, w: Math.round(font.widthOfTextAtSize(word, 12) * 100) / 100 });
+	}
+	return { bytes: await doc.save({ useObjectStreams: false }), last };
+}
+
 export default async function generateFindCorpus(write) {
+	const fonts = await findFonts();
+	write('find-fonts.pdf', fonts.bytes, { pages: 1, note: 'Find: a Times line and a Courier line at 12 pt from x = 72 on a 612 pt page; last word of each (x and width in pt)', last: fonts.last });
 	write('find-none.pdf', await findNone(), { pages: 2, note: 'Find: drawn shapes only, no text, no scan' });
 	write('find-text.pdf', await findText(), {
 		pages: 8,
