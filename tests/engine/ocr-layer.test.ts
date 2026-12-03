@@ -98,9 +98,10 @@ async function pdfjsTokens(bytes: Uint8Array, p: number): Promise<string[]> {
 	const doc = await task.promise;
 	try {
 		const tc = await (await doc.getPage(p + 1)).getTextContent();
+		// Joined as PDF.js's text layer (and so a copy) joins them: nothing between items, a line break after an item that ends a line.
 		return tc.items
-			.map((it) => ('str' in it ? it.str : ''))
-			.join(' ')
+			.map((it) => ('str' in it ? it.str + (it.hasEOL ? '\n' : '') : ''))
+			.join('')
 			.split(/\s+/)
 			.map(norm)
 			.filter(Boolean);
@@ -312,7 +313,7 @@ describe('highlighter over an OCR layer (invisible glyphless text)', () => {
 });
 
 describe('word spacing in the OCR layer', () => {
-	it('keeps touching or slightly overlapping OCR words apart for PDF.js, and leaves deep overlaps alone', async () => {
+	it('keeps touching or overlapping OCR words apart for PDF.js', async () => {
 		// Each line: "was" then "a" at a gap of g em (line height 55 px), then "follows:";
 		// and two OCR lines on one baseline ("prepared" | "as").
 		const gaps = [-0.1, -0.03, 0, 0.03];
@@ -329,8 +330,9 @@ describe('word spacing in the OCR layer', () => {
 			};
 		});
 		lines.push({ baseline: [100, 600, 300, 600], words: [['prepared', 100, 560, 300, 600, 95]] }, { baseline: [301, 600, 400, 600], words: [['as', 301, 570, 340, 600, 95]] });
-		// A deep overlap: "it" inside the end of "contains".
+		// A deep overlap: "it" inside the end of "contains"; "is" inside the start of "here".
 		lines.push({ baseline: [100, 700, 400, 700], words: [['contains', 100, 660, 300, 700, 95], ['it', 270, 665, 298, 700, 95], ['all', 320, 665, 380, 700, 95]] });
+		lines.push({ baseline: [100, 800, 400, 800], words: [['here', 100, 760, 300, 800, 95], ['is', 110, 765, 140, 800, 95], ['more', 320, 765, 400, 800, 95]] });
 		const doc = await PL.PDFDocument.create();
 		doc.addPage([612, 792]);
 		const r = await writeLayers(PL, await doc.save(), [job({ width: 2550, height: 3300, rotate: 0, lines })]);
@@ -343,7 +345,9 @@ describe('word spacing in the OCR layer', () => {
 		expect(tokens).toContain('it');
 		const laid = layoutLines({ width: 2550, height: 3300, rotate: 0, lines }, 300);
 		for (const l of laid.slice(0, 4)) expect(l.words[0].gap!).toBeGreaterThanOrEqual(MIN_GAP * l.size - 1e-9);
-		// The deep overlap keeps OCR's geometry.
-		expect(laid[6].words[0].gap!).toBeLessThan(0);
+		// "contains" ends before "it"; "here" keeps OCR's box (cut to before "is" it would keep 5% of it).
+		expect(laid[6].words[0].gap!).toBeCloseTo(MIN_GAP * laid[6].size, 6);
+		expect(laid[6].words[0].adv).toBeGreaterThan(0.8 * ((300 - 100) * 72) / 300);
+		expect(laid[7].words[0].gap!).toBeLessThan(0);
 	});
 });

@@ -4,16 +4,23 @@
  * gap-tz-0.2, which kept page pixels identical in MuPDF, PDF.js and poppler):
  *
  *  - one glyphless font per file: Type0 / CIDFontType2, Identity-H, every CID drawn
- *    with the blank glyph of Tesseract's pdf.ttf (CIDToGIDMap), width DW 500 (half an
- *    em), and a ToUnicode CMap for the codes used (code = the character's UTF-16 unit);
+ *    with the blank glyph of Tesseract's pdf.ttf (CIDToGIDMap). Codes are handed out
+ *    per (character, width): a word's characters get the width that makes the word's
+ *    advance equal its OCR box width (font widths W, in WIDTH_STEP steps), and the
+ *    ToUnicode CMap maps each code back to its character. So a line needs no
+ *    horizontal scaling (Tz) or character spacing: its text matrix never changes along
+ *    it, which PDF.js needs on a tilted line (with a per-word Tz it reads every word as
+ *    a line of its own: its same-line test divides by the matrix's x-scale), and
+ *    PDFium (Chrome) selects the line as one band instead of word by word;
  *  - per page, the original content wrapped so it runs in its own graphics state
  *    (leading q's for every Q it has too many, then as many Q's as it leaves open:
  *    content.ts `graphicsNesting`, as the stamps stage does), then one new content
  *    stream: per OCR line `BT 3 Tr` (invisible), font size = the line's height about
  *    Tesseract's baseline (tallest ascender to deepest descender), one `Tm` at the
  *    first word on that baseline, turned to its slope (lines within 0.2° of level are
- *    written level), per word a horizontal stretch (Tz) so its advance equals its OCR
- *    box width, and a stretched space glyph across each gap (MuPDF glues words without);
+ *    written level), each word in its own width codes, and after it a space glyph as
+ *    wide as the gap (MuPDF glues words without one), except that a gap wider than
+ *    SPLIT_GAP (table columns) starts a new text run;
  *  - coordinates: Tesseract reads the page turned by its own deskew angle, so each line
  *    is laid out in that turned image, turned back about the image centre, then pixels
  *    of the page as displayed (rendered at `dpi`) → points → PDF user space, honouring
@@ -43,6 +50,24 @@ export const MAX_UP = 1.5;
 export const MAX_DOWN = 0.6;
 /** Smallest gap left between two words of a line, in em. */
 export const MIN_GAP = 0.05;
+/**
+ * Where OCR's box for a word runs over the next word, the word is cut to end before the
+ * next one if it keeps at least this share of its box (PDF.js glues two words when the
+ * second starts before the first ends, whatever is between them).
+ */
+export const DEEP_KEEP = 0.4;
+/**
+ * A gap between two words of a line wider than this many em is taken for a gap between
+ * columns (a table, a form): the next word starts a text run of its own, as typed text
+ * would, so Chrome does not select the empty gap with the word and readers do not join
+ * the columns into one line. A narrower gap is crossed by a space glyph of its width
+ * (MuPDF reads a jump much over an em after a space as a new line).
+ */
+export const SPLIT_GAP = 3;
+/** Glyph widths are multiples of this many thousandths of an em (a 10-letter word is then within 0.5% of an em of its box). */
+export const WIDTH_STEP = 1;
+/** Codes one font can hold (2-byte codes; 0 is not used). */
+const MAX_CODES = 0xffff;
 
 export interface LayerPage {
 	/** 0-based page of the assembled file. */
@@ -167,8 +192,7 @@ export function layoutLines(read: OcrRead, dpi: number): LaidLine[] {
 		// PDF.js joins two words when the second starts at, or a little before, the end of
 		// the first, whatever space glyph is between them: where two OCR boxes touch or
 		// overlap slightly, both words are narrowed at the facing ends to leave a gap of
-		// MIN_GAP em. A deep overlap (one box inside the other) is left as OCR gave it:
-		// readers see the jump back and keep the words apart.
+		// MIN_GAP em.
 		for (let i = 0; i + 1 < laid.length; i++) {
 			const a = laid[i];
 			const b = laid[i + 1];
@@ -176,13 +200,39 @@ export function layoutLines(read: OcrRead, dpi: number): LaidLine[] {
 			const need = MIN_GAP * size - a.gap;
 			const left = Math.min(need / 2, a.adv / 2);
 			const right = Math.min(need - left, b.adv / 2);
-			if (left + right < need - 1e-9) continue;
+			if (left + right < need - 1e-9) {
+				// A deep overlap: OCR's box for the first word runs over the second (it took in
+				// ink of the words after it). The first word ends MIN_GAP em before the second
+				// when that leaves it most of its box; otherwise both are left as OCR gave them.
+				const cut = b.at - MIN_GAP * size - a.at;
+				if (cut >= DEEP_KEEP * a.adv) {
+					a.gap = b.at - a.at - cut;
+					a.adv = cut;
+				}
+				continue;
+			}
 			a.adv -= left;
 			a.gap += left + right;
 			b.at += right;
 			b.adv -= right;
 		}
 		out.push({ ox: ix * k, oy: iy * k, cos: Math.cos(ang), sin: Math.sin(ang), size, words: laid });
+	}
+	// Tesseract may split one printed line into two OCR lines on the same baseline: where
+	// the second starts less than MIN_GAP em after the first ends, the first one's last
+	// word is cut back to leave that gap (as between words of a line).
+	for (let i = 0; i + 1 < out.length; i++) {
+		const a = out[i];
+		const b = out[i + 1];
+		if (Math.abs(a.cos - b.cos) > 1e-6 || Math.abs(a.sin - b.sin) > 1e-6) continue;
+		const dx = b.ox - a.ox;
+		const dy = b.oy - a.oy;
+		const across = -a.sin * dx + a.cos * dy;
+		if (Math.abs(across) > 0.25 * Math.min(a.size, b.size)) continue;
+		const last = a.words[a.words.length - 1];
+		const gap = a.cos * dx + a.sin * dy - (last.at + last.adv);
+		const need = MIN_GAP * Math.max(a.size, b.size) - gap;
+		if (need > 0 && last.adv - need >= DEEP_KEEP * last.adv) last.adv -= need;
 	}
 	return out;
 }
@@ -199,7 +249,9 @@ export async function writeLayers(lib: typeof PdfLib, bytes: Uint8Array, pages: 
 	const all = doc.getPages();
 	const written = new Map<number, WrittenWord[]>();
 	const skipped = new Map<number, string>();
-	const used = new Set<number>();
+	/** Codes handed out, in order (code = index + 1): the character and its width. */
+	const codes: { unit: number; width: number }[] = [];
+	const codeOf = new Map<number, number>();
 	const fontRef = ctx.nextRef();
 	const seen = new Set<string>();
 
@@ -267,44 +319,84 @@ export async function writeLayers(lib: typeof PdfLib, bytes: Uint8Array, pages: 
 			const [x, y] = displayToPdf(box, rotation, dx, dy);
 			return [x - ux0, y - uy0];
 		};
-		const hex = (text: string) => {
+		const fontName = 'OCRGlyphless';
+		let full = false;
+		/** The codes of `text` with each character `width` thousandths of an em wide. */
+		const hex = (text: string, width: number) => {
+			const wq = Math.max(WIDTH_STEP, Math.round(width / WIDTH_STEP) * WIDTH_STEP);
 			let h = '';
 			for (let i = 0; i < text.length; i++) {
 				const u = text.charCodeAt(i);
-				used.add(u);
-				h += u.toString(16).padStart(4, '0');
+				const key = u * 0x100000 + wq;
+				let code = codeOf.get(key);
+				if (code === undefined) {
+					if (codes.length >= MAX_CODES) {
+						full = true;
+						return '';
+					}
+					codes.push({ unit: u, width: wq });
+					code = codes.length;
+					codeOf.set(key, code);
+				}
+				h += code.toString(16).padStart(4, '0');
 			}
 			return h;
 		};
-		const fontName = 'OCRGlyphless';
+		const mark = codes.length;
 		lines.forEach((l, li) => {
 			const fs = l.size;
 			const [a, b] = vec(l.cos, l.sin);
 			const [c, d] = vec(l.sin, -l.cos);
 			const [ox, oy] = displayToPdf(box, rotation, l.ox, l.oy);
 			if (![fs, a, b, c, d, ox, oy].every(Number.isFinite)) return;
-			ops.push(`BT 3 Tr /${fontName} ${n(fs)} Tf ${n(a)} ${n(b)} ${n(c)} ${n(d)} ${n(ox)} ${n(oy)} Tm`);
-			const sp = hex(' ');
-			for (const w of l.words) {
-				const units = w.text.length;
-				ops.push(`${n((100 * w.adv) / (units * 0.5 * fs))} Tz <${hex(w.text)}> Tj`);
+			ops.push(`BT 3 Tr /${fontName} ${n(fs)} Tf`);
+			let parts: string[] = [];
+			const em = (pt: number) => (pt * 1000) / fs;
+			const at = (t: number) => displayToPdf(box, rotation, l.ox + t * l.cos, l.oy + t * l.sin);
+			const run = (t: number) => {
+				const [x, y] = at(t);
+				ops.push(`${n(a)} ${n(b)} ${n(c)} ${n(d)} ${n(x)} ${n(y)} Tm [${parts.join(' ')}] TJ`);
+				parts = [];
+			};
+			let from = 0;
+			for (const [wi, w] of l.words.entries()) {
+				parts.push(`<${hex(w.text, em(w.adv) / w.text.length)}>`);
 				const corner = (t: number, h: number): [number, number] => displayToPdf(box, rotation, l.ox + t * l.cos + h * l.sin, l.oy + t * l.sin - h * l.cos);
 				words.push({ text: w.text, line: li, quad: [corner(w.at, fs), corner(w.at + w.adv, fs), corner(w.at, 0), corner(w.at + w.adv, 0)] });
+				// The word's own codes may round its advance off its box: the space and the
+				// offset after it take that back, so the next word starts where OCR saw it.
+				const drawn = (Math.max(WIDTH_STEP, Math.round(em(w.adv) / w.text.length / WIDTH_STEP) * WIDTH_STEP) * w.text.length * fs) / 1000;
 				if (w.gap === null) {
 					// A space after the line's last word too: Tesseract may split one printed line
 					// into two OCR lines on the same baseline, and readers would join the word
 					// before the split to the word after it.
-					ops.push(`10 Tz <${sp}> Tj`);
+					parts.push(`<${hex(' ', MIN_GAP * 1000)}>`);
 				} else {
-					// The space spans the gap, at least 0.05 em; a TJ offset takes back any excess.
-					const sw = Math.max(0.05 * fs, w.gap);
-					const back = sw - w.gap;
-					const tz = (100 * sw) / (0.5 * fs);
-					ops.push(back > 1e-3 ? `${n(tz)} Tz [<${sp}> ${n((back * 1000) / (fs * (tz / 100)))}] TJ` : `${n(tz)} Tz <${sp}> Tj`);
+					const gap = w.adv + w.gap - drawn;
+					if (gap > SPLIT_GAP * fs || w.gap < 0) {
+						// Between columns, or a deep overlap OCR left (the next word starts before
+						// this one does): the next word starts a run of its own.
+						parts.push(`<${hex(' ', MIN_GAP * 1000)}>`);
+						run(l.words[from].at);
+						from = wi + 1;
+					} else {
+						// The space spans the gap, at least MIN_GAP em; an offset takes back any excess.
+						const sw = Math.max(WIDTH_STEP, Math.round(em(Math.max(MIN_GAP * fs, gap)) / WIDTH_STEP) * WIDTH_STEP);
+						parts.push(`<${hex(' ', sw)}>`);
+						const rest = em(gap) - sw;
+						if (Math.abs(rest) > 0.5) parts.push(n(-rest));
+					}
 				}
 			}
+			run(l.words[from].at);
 			ops.push('ET');
 		});
+		if (full) {
+			// Out of codes: this page is left without a layer (and its codes are not kept).
+			for (const k of codes.splice(mark)) codeOf.delete(k.unit * 0x100000 + k.width);
+			skipped.set(job.pageIndex, 'font codes used up');
+			continue;
+		}
 		if (!words.length) {
 			skipped.set(job.pageIndex, 'no words to write');
 			continue;
@@ -361,15 +453,15 @@ export async function writeLayers(lib: typeof PdfLib, bytes: Uint8Array, pages: 
 				CIDSystemInfo: { Registry: PDFString.of('Adobe'), Ordering: PDFString.of('Identity'), Supplement: 0 },
 				FontDescriptor: desc,
 				DW: 500,
+				W: ctx.obj([1, codes.map((c) => c.width)]),
 				CIDToGIDMap: cidToGid
 			})
 		);
-		const codes = [...used].sort((x, y) => x - y);
 		const h4 = (c: number) => c.toString(16).padStart(4, '0').toUpperCase();
 		let body = '';
 		for (let i = 0; i < codes.length; i += 100) {
 			const chunk = codes.slice(i, i + 100);
-			body += `${chunk.length} beginbfchar\n${chunk.map((c) => `<${h4(c)}> <${h4(c)}>`).join('\n')}\nendbfchar\n`;
+			body += `${chunk.length} beginbfchar\n${chunk.map((c, k) => `<${h4(i + k + 1)}> <${h4(c.unit)}>`).join('\n')}\nendbfchar\n`;
 		}
 		const cmap = `/CIDInit /ProcSet findresource begin
 12 dict begin
