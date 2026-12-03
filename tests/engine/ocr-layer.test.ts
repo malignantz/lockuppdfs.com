@@ -15,7 +15,7 @@ import { pageTextOf } from '../../src/lib/engine/page-text';
 import { renderAndCompare } from '../../src/lib/engine/shrink';
 import { checkScanPage, scannedPagesOf } from '../../src/lib/engine/ocr/eligible';
 import { GLYPHLESS_TTF_SHA256, glyphlessTtf } from '../../src/lib/engine/ocr/glyphless';
-import { MIN_GAP, cleanText, layoutLines, writeLayers, type LayerPage } from '../../src/lib/engine/ocr/layer';
+import { MIN_GAP, cleanText, joinSplitNumbers, layoutLines, writeLayers, type LayerPage } from '../../src/lib/engine/ocr/layer';
 import { norm, type OcrWord } from '../../src/lib/engine/ocr/gate';
 import type { OcrLine, OcrRead } from '../../src/lib/engine/ocr/tess';
 import { corpus, loadPdfjs, manifest, nodeAssets, root } from './helpers';
@@ -351,3 +351,40 @@ describe('word spacing in the OCR layer', () => {
 		expect(laid[7].words[0].gap!).toBeLessThan(0);
 	});
 });
+
+describe('amounts split at the decimal mark by OCR', () => {
+	// Courier 10 pt at 300 dpi: digits about 30 px tall, the split gap about 13 px (as OCR gave it on the practice invoice).
+	const line = (...words: [string, number, number][]): OcrLine => ({ baseline: [words[0][1], 1030, words[words.length - 1][2], 1030], words: words.map(([t, x0, x1]) => [t, x0, 1000, x1, 1030, 95] as OcrWord) });
+	const read = (...lines: OcrLine[]): OcrRead => ({ width: 2550, height: 3300, rotate: 0, lines });
+	const texts = (r: OcrRead) => r.lines.map((l) => l.words.map((w) => w[0]).join(' '));
+
+	it('joins "$95." and a lone "00", and "$312" and a lone ".50"', () => {
+		const r = joinSplitNumbers(read(line(['Service', 300, 470], ['call', 500, 600]), line(['$95.', 2104, 2191]), line(['00', 2204, 2246]), line(['$312', 2079, 2170]), line(['.50', 2180, 2246])));
+		expect(texts(r)).toEqual(['Service call', '$95.00', '$312.50']);
+		expect(r.lines[1].words[0].slice(1, 5)).toEqual([2104, 1000, 2246, 1030]);
+	});
+
+	it('leaves alone what only looks like it', () => {
+		const cases = [
+			// A sentence ending in a year, and "25" starting the next OCR line on that baseline.
+			read(line(['In', 100, 140], ['1990.', 160, 260]), line(['25', 285, 330], ['people', 350, 480])),
+			// The two digits are not alone on their line.
+			read(line(['$95.', 2104, 2191]), line(['00', 2204, 2246], ['each', 2280, 2380])),
+			// Too far apart (another column).
+			read(line(['$95.', 2104, 2191]), line(['00', 2260, 2302])),
+			// Not on the same baseline.
+			read(line(['$95.', 2104, 2191]), { baseline: null, words: [['00', 2204, 1040, 2246, 1070, 95]] }),
+			// Not a number before the mark.
+			read(line(['etc.', 2104, 2191]), line(['00', 2204, 2246]))
+		];
+		for (const c of cases) expect(texts(joinSplitNumbers(c))).toEqual(texts(c));
+	});
+
+	it('writes the joined amount as one word', async () => {
+		const doc = await PL.PDFDocument.create();
+		doc.addPage([612, 792]);
+		const r = await writeLayers(PL, await doc.save(), [job(read(line(['Total', 300, 420]), line(['$42.', 2104, 2191]), line(['64', 2204, 2246])))]);
+		expect(await pdfjsTokens(r.bytes, 0)).toContain(norm('$42.64'));
+	});
+});
+

@@ -142,3 +142,5 @@ fs.writeFileSync(path.join(out, 'book-digital.pdf'), bookPdf);
 fs.writeFileSync(path.join(out, 'memo-scan.pdf'), await scan(memoPdf, 'scan', 11));
 fs.writeFileSync(path.join(out, 'memo-phone.pdf'), await scan(memoPdf, 'phone', 5));
 fs.writeFileSync(path.join(out, 'book-scan.pdf'), await scan(bookPdf, 'scan', 23));
+// More invoice scans, each with its own skew, blur and noise (SEEDS=1,2,…).
+for (const seed of (process.env.SEEDS ?? '').split(',').filter(Boolean).map(Number)) fs.writeFileSync(path.join(out, `memo-scan-s${seed}.pdf`), await scan(memoPdf, 'scan', seed));

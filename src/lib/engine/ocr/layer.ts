@@ -130,8 +130,55 @@ interface LaidLine {
 	words: LaidWord[];
 }
 
+const NUMBER_HEAD = /^[^\d\s]{0,2}\d[\d,']*[.,]$/;
+const CENTS = /^\d{2}$/;
+const WHOLE = /^[^\d\s]{0,2}\d[\d,']*$/;
+const DOT_CENTS = /^[.,]\d{2}$/;
+
+/**
+ * Tesseract's column finding splits a column of amounts at the decimal mark on some
+ * scans (right-aligned money columns: "$95." and "00" come back as two OCR lines, the
+ * second alone; on 5 of 8 synthetic invoice scans, flipping with a fraction of a degree
+ * of skew), so "95.00" could not be found or copied. Such a pair is written as one word:
+ * a number ending in its decimal mark followed by two digits that are a line of their
+ * own (or a whole number followed by a lone ".50"), on the same baseline, of similar
+ * height, touching (gap under 0.8 of their height). Nothing else is joined.
+ */
+export function joinSplitNumbers(read: OcrRead): OcrRead {
+	const lines = read.lines.map((l) => ({ baseline: l.baseline, words: [...l.words] }));
+	const gone = new Set<number>();
+	for (let i = 0; i < lines.length; i++) {
+		const li = lines[i];
+		const a = li.words[li.words.length - 1];
+		if (!a) continue;
+		const head = NUMBER_HEAD.test(a[0]);
+		if (!head && !WHOLE.test(a[0])) continue;
+		let best = -1;
+		let bestGap = Infinity;
+		for (let j = 0; j < lines.length; j++) {
+			if (j === i || gone.has(j) || lines[j].words.length !== 1) continue;
+			const b = lines[j].words[0];
+			if (!(head ? CENTS : DOT_CENTS).test(b[0])) continue;
+			const ha = a[4] - a[2];
+			const hb = b[4] - b[2];
+			const h = Math.max(ha, hb);
+			const gap = b[1] - a[3];
+			if (hb < 0.6 * ha || hb > 1.6 * ha || gap < -0.1 * h || gap >= 0.8 * h || Math.abs(b[4] - a[4]) > 0.3 * h) continue;
+			if (gap < bestGap) [best, bestGap] = [j, gap];
+		}
+		if (best < 0) continue;
+		const b = lines[best].words[0];
+		li.words[li.words.length - 1] = [a[0] + b[0], Math.min(a[1], b[1]), Math.min(a[2], b[2]), Math.max(a[3], b[3]), Math.max(a[4], b[4]), Math.min(a[5], b[5])];
+		const bb = lines[best].baseline;
+		if (li.baseline && bb) li.baseline = [li.baseline[0], li.baseline[1], bb[2], bb[3]];
+		gone.add(best);
+	}
+	return gone.size ? { ...read, lines: lines.filter((_, k) => !gone.has(k)) } : read;
+}
+
 /** Lays out the lines of one page in display points of the source page (as it was rendered). */
 export function layoutLines(read: OcrRead, dpi: number): LaidLine[] {
+	read = joinSplitNumbers(read);
 	const k = 72 / dpi;
 	const a = read.rotate;
 	const cx = read.width / 2;
