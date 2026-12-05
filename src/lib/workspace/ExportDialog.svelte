@@ -39,7 +39,7 @@
 		tooManyPictures
 	} from './pictures-plan';
 	import { SPLIT_RULES, openedFileCount, partName, partNumbering, planSplit, splitSummary } from './split-plan';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import {
 		FIT_CHOICES,
 		NUMBER_POSITIONS,
@@ -80,6 +80,8 @@
 		/** 'extract': only `ids` (in document order). */
 		mode: 'all' | 'extract';
 		ids: readonly PageId[];
+		/** Open at this option (already switched on by the caller): its switch is scrolled into view and focused. */
+		reveal?: 'watermark' | 'number' | null;
 		store: DocStore;
 		engine: EngineClient;
 		/** The user saved or shared the file. `kind`: one PDF, a zip of split PDFs, or pictures. */
@@ -87,7 +89,7 @@
 		onclose: () => void;
 	}
 
-	let { open = $bindable(false), mode, ids, store, engine, onsaved, onclose }: Props = $props();
+	let { open = $bindable(false), mode, ids, reveal = null, store, engine, onsaved, onclose }: Props = $props();
 
 	type Phase =
 		| { kind: 'form' }
@@ -302,6 +304,17 @@
 		untrack(() => {
 			if (before === null) moreOpen = readMore() || on.length > 0;
 			else if (!moreOpen && on.some((n) => !before.includes(n))) moreOpen = true;
+		});
+	});
+	// Opened at one option (the Watermark tool, "Number the pages"): show it and put the keyboard on its switch.
+	$effect(() => {
+		if (!open || !reveal || !formReady) return;
+		const what = reveal;
+		untrack(() => (moreOpen = true));
+		void tick().then(() => {
+			const row = document.querySelector<HTMLElement>(`[data-reveal="${what}"]`);
+			row?.scrollIntoView({ block: 'start' });
+			row?.querySelector<HTMLElement>('[role="switch"]')?.focus({ preventScroll: true });
 		});
 	});
 	// A problem to fix inside the section opens it.
@@ -1036,7 +1049,7 @@
 							{/if}
 						{/if}
 
-						<Toggle checked={f.number} onchange={(v) => (f.number = v)} label="Number the pages" />
+						<div data-reveal="number"><Toggle checked={f.number} onchange={(v) => (f.number = v)} label="Number the pages" /></div>
 						{#if f.number}
 							<div class="section">
 								<Select label="Style" bind:value={f.style} options={NUMBER_STYLES} />
@@ -1061,7 +1074,7 @@
 							</div>
 						{/if}
 
-						<Toggle checked={f.watermark} onchange={(v) => (f.watermark = v)} label="Add a watermark" hint="Text such as DRAFT across every page." />
+						<div data-reveal="watermark"><Toggle checked={f.watermark} onchange={(v) => (f.watermark = v)} label="Add a watermark" hint="Text such as DRAFT across every page." /></div>
 						{#if f.watermark}
 							<div class="section" data-testid="watermark-section">
 								<OptionPicker label="Text" bind:value={f.wmPick} options={WATERMARK_PICKS} />

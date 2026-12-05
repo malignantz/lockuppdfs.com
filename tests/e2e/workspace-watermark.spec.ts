@@ -1,4 +1,4 @@
-/** Export dialog: watermark (choose, preview, honest line, export, read back, remembered, refused characters). */
+/** Export dialog: watermark (choose, preview, honest line, export, read back, remembered, refused characters, doors). */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Locator, Page } from '@playwright/test';
@@ -198,6 +198,50 @@ test('watermark: restoring saved work brings it back as it was', async ({ page }
 	const again = await reopen(page);
 	// Folded by nobody, opened because something inside is on.
 	await expect(again.getByRole('switch', { name: 'Add a watermark' })).toBeChecked();
+});
+
+test('doors: More actions opens Export at the watermark and at page numbers, switched on', async ({ page }) => {
+	await page.goto('/');
+	await page.locator('input[type=file]').first().setInputFiles([corpus('multi.pdf')]);
+	await expect(page.getByRole('option')).toHaveCount(6, { timeout: 30_000 });
+	const dialog = page.getByRole('dialog', { name: 'Export PDF' });
+
+	await page.getByRole('button', { name: 'More actions' }).click();
+	await page.getByRole('menuitem', { name: 'Add a watermark' }).click();
+	const wm = dialog.getByRole('switch', { name: 'Add a watermark' });
+	await expect(wm).toBeChecked();
+	await expect(wm).toBeFocused();
+	await expect(wm).toBeInViewport();
+	await expect(dialog.getByTestId('watermark-section')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(dialog).toBeHidden();
+
+	await page.getByRole('button', { name: 'More actions' }).click();
+	await page.getByRole('menuitem', { name: 'Number the pages' }).click();
+	const num = dialog.getByRole('switch', { name: 'Number the pages' });
+	await expect(num).toBeChecked();
+	await expect(num).toBeFocused();
+	await expect(num).toBeInViewport();
+});
+
+test('door: the editor\'s Watermark tool leaves the editor and opens Export at the watermark', async ({ page }, info) => {
+	await page.goto('/');
+	await page.locator('input[type=file]').first().setInputFiles([corpus('multi.pdf')]);
+	await expect(page.getByRole('option')).toHaveCount(6, { timeout: 30_000 });
+	await page.getByRole('option').first().focus();
+	await page.keyboard.press('Enter');
+	const editor = page.getByRole('dialog', { name: /^Edit page 1/ });
+	await expect(editor).toBeVisible({ timeout: 30_000 });
+	if (info.project.name === 'phone') {
+		await editor.locator('[data-tool=more]').click();
+		await editor.getByRole('menuitemradio', { name: 'Watermark' }).click();
+	} else await editor.locator('.tools > [data-tool=watermark]').click();
+	await expect(editor).toBeHidden();
+	const dialog = page.getByRole('dialog', { name: 'Export PDF' });
+	const wm = dialog.getByRole('switch', { name: 'Add a watermark' });
+	await expect(wm).toBeChecked();
+	await expect(wm).toBeFocused();
+	await expect(dialog.getByTestId('watermark-section')).toBeVisible();
 });
 
 for (const [name, viewport] of [

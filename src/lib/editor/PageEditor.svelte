@@ -76,8 +76,17 @@
 		type View
 	} from './geometry';
 
-	/** `startCrop`: open with the Crop tool on, applying to the selected pages (the grid's "Crop selected pages"). */
-	let { pageId, onclose, startCrop = false }: { pageId: PageId; onclose: () => void; startCrop?: boolean } = $props();
+	/**
+	 * `startCrop`: open with the Crop tool on, applying to the selected pages (the grid's "Crop selected pages").
+	 * `onwatermark`: the Watermark tool. A watermark is an export option for the whole document, so the tool
+	 * leaves the editor and opens it there.
+	 */
+	let {
+		pageId,
+		onclose,
+		startCrop = false,
+		onwatermark
+	}: { pageId: PageId; onclose: () => void; startCrop?: boolean; onwatermark?: () => void } = $props();
 
 	const app = getApp();
 	const store = app.store;
@@ -441,7 +450,7 @@
 	}
 
 	// ------------------------------------------------------------ tools
-	type Tool = 'select' | 'signature' | 'initials' | 'text' | 'date' | 'check' | 'cross' | 'dot' | 'highlight' | 'redact' | 'crop';
+	type Tool = 'select' | 'signature' | 'initials' | 'text' | 'date' | 'check' | 'cross' | 'dot' | 'highlight' | 'redact' | 'crop' | 'watermark';
 	const TOOLS: { id: Tool; label: string; icon: IconName }[] = [
 		{ id: 'select', label: 'Select text', icon: 'select-text' },
 		{ id: 'signature', label: 'Signature', icon: 'sign' },
@@ -453,7 +462,8 @@
 		{ id: 'dot', label: 'Dot', icon: 'dot' },
 		{ id: 'highlight', label: 'Highlight', icon: 'highlight' },
 		{ id: 'redact', label: 'Redact', icon: 'redact' },
-		{ id: 'crop', label: 'Crop', icon: 'crop' }
+		{ id: 'crop', label: 'Crop', icon: 'crop' },
+		{ id: 'watermark', label: 'Watermark', icon: 'watermark' }
 	];
 	const HL_MODES: { id: 'text' | 'pen' | 'box'; label: string; icon: IconName }[] = [
 		{ id: 'text', label: 'Text', icon: 'hl-text' },
@@ -600,6 +610,11 @@
 	function toolClick(t: Tool, e: MouseEvent) {
 		finishEditing(true);
 		const byKeyboard = e.detail === 0;
+		if (t === 'watermark') {
+			endNudge();
+			onwatermark?.();
+			return;
+		}
 		if (t === 'crop') {
 			if (cropMode) exitCrop();
 			else enterCrop('page');

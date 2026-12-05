@@ -62,12 +62,14 @@
 	let exportOpen = $state(false);
 	let exportMode = $state<'all' | 'extract'>('all');
 	let exportIds = $state<PageId[]>([]);
+	/** The export dialog opens at this option, switched on ("Add a watermark", "Number the pages"). */
+	let exportReveal = $state<'watermark' | 'number' | null>(null);
 	let shortcutsOpen = $state(false);
 
 	let pwAsk = $state<PasswordAsk | null>(null);
 	let pwResolve: ((pw: string | null) => void) | null = null;
 
-	type EditorComponent = Component<{ pageId: PageId; onclose: () => void; startCrop?: boolean }>;
+	type EditorComponent = Component<{ pageId: PageId; onclose: () => void; startCrop?: boolean; onwatermark?: () => void }>;
 	let Editor = $state<EditorComponent | null>(null);
 	/** The editor opens with the Crop tool on, for the selected pages ("Crop selected pages"). */
 	let editorCrop = $state(false);
@@ -576,6 +578,7 @@
 		if (!ids.length) return;
 		exportMode = 'extract';
 		exportIds = ids;
+		exportReveal = null;
 		exportOpen = true;
 	}
 
@@ -583,6 +586,21 @@
 		if (!hasPages) return;
 		exportMode = 'all';
 		exportIds = [];
+		exportReveal = null;
+		exportOpen = true;
+	}
+
+	/**
+	 * A door to an export option from where people look for it (the More actions menu, the
+	 * editor's Watermark tool): switch it on and open the export dialog there.
+	 */
+	async function exportWith(what: 'watermark' | 'number') {
+		if (!hasPages) return;
+		if (editorId) await closeEditor();
+		exportForm[what] = true;
+		exportMode = 'all';
+		exportIds = [];
+		exportReveal = what;
 		exportOpen = true;
 	}
 
@@ -931,6 +949,9 @@
 			{ label: 'Group pages by file', onselect: groupByFile, disabled: doc.state.sources.length < 2 },
 			{ label: 'Insert blank page', icon: 'blank-page', onselect: insertBlank, disabled: !hasPages },
 			'separator',
+			{ label: 'Add a watermark', icon: 'watermark', onselect: () => void exportWith('watermark'), disabled: !hasPages },
+			{ label: 'Number the pages', icon: 'text', onselect: () => void exportWith('number'), disabled: !hasPages },
+			'separator',
 			{ label: 'Keyboard shortcuts', hint: '?', onselect: () => (shortcutsOpen = true) },
 			{ label: 'Your work on this device', icon: 'shield-check', onselect: () => (saveOpen = true) },
 			{ label: 'Start over', icon: 'trash', danger: true, onselect: startOver, disabled: !hasPages }
@@ -1137,7 +1158,7 @@
 {#if editorId && Editor}
 	<div class="editor-layer">
 		<svelte:boundary onerror={editorFailed}>
-			<Editor pageId={editorId} onclose={closeEditor} startCrop={editorCrop} />
+			<Editor pageId={editorId} onclose={closeEditor} startCrop={editorCrop} onwatermark={() => void exportWith('watermark')} />
 			{#snippet failed()}{/snippet}
 		</svelte:boundary>
 	</div>
@@ -1148,6 +1169,7 @@
 	bind:open={exportOpen}
 	mode={exportMode}
 	ids={exportIds}
+	reveal={exportReveal}
 	{store}
 	{engine}
 	onclose={() => undefined}
