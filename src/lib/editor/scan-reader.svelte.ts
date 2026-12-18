@@ -185,7 +185,7 @@ export class ScanReader {
 
 	/** A PDF small enough to copy into the reading worker. */
 	#readable(s: Source): boolean {
-		return s.kind === 'pdf' && (s.bytes?.byteLength ?? 0) <= this.#cfg.maxFileBytes;
+		return s.kind !== 'blank' && (s.bytes?.byteLength ?? 0) <= this.#cfg.maxFileBytes;
 	}
 
 	#list(s: Source) {

@@ -539,13 +539,13 @@
 	// ------------------------------------------------------------ scans read in the background (desktop)
 	const scan = scanReader();
 	$effect(() => {
-		const id = source?.kind === 'pdf' ? source.id : null;
+		const id = source && source.kind !== 'blank' ? source.id : null;
 		const at = page?.pageIndex ?? 0;
 		untrack(() => scan.view(id, at));
 	});
 	$effect(() => () => untrack(() => scan.view(null)));
 	/** What the background reader knows of this page (a scan without text it reads, desktop only). */
-	const scanView = $derived(page && source?.kind === 'pdf' ? scan.page(source.id, page.pageIndex) : null);
+	const scanView = $derived(page && source && source.kind !== 'blank' ? scan.page(source.id, page.pageIndex) : null);
 	/**
 	 * The words offered: the file's own, or, on a scan without text, those read from its
 	 * picture once ready ('reading' until then; no words if none could be read).

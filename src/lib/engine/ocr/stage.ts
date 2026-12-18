@@ -148,7 +148,7 @@ export async function eligiblePages(deps: EngineDeps, pages: PageRef[], byId: Ma
 	const out: number[] = [];
 	for (const [i, ref] of pages.entries()) {
 		const src = byId.get(ref.sourceId);
-		if (!src || src.kind !== 'pdf') continue;
+		if (!src || src.kind === 'blank') continue;
 		// Redaction boxes: OCR of the original picture would put the hidden text back as text.
 		if (ref.stamps.some((s) => s.kind === 'redact')) continue;
 		let set = perSource.get(src.id);

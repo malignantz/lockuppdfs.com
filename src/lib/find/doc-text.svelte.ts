@@ -205,8 +205,9 @@ export class DocText {
 	 * scan without text the words the background scan reader found; undefined until read.
 	 */
 	text(source: Source, pageIndex: number): PageText | undefined {
-		if (source.kind !== 'pdf') return undefined;
-		const own = readText(source.id, pageIndex);
+		if (source.kind === 'blank') return undefined;
+		// A picture page (photo) has no words of its own: only what the scan reader found.
+		const own = source.kind === 'pdf' ? readText(source.id, pageIndex) : undefined;
 		if (own && own.words.length) return own;
 		const scan = scanReader().page(source.id, pageIndex);
 		if (scan.state === 'done' && scan.text?.words.length) return scan.text;

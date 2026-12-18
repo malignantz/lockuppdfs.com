@@ -470,14 +470,14 @@ export function createCoreEngine(assets: EngineAssets, options: EngineOptions = 
 
 		scannedPages: (source) =>
 			guard(async () => {
-				if (!source || source.kind !== 'pdf' || !(source.bytes instanceof Uint8Array)) return [];
+				if (!source || source.kind === 'blank' || !(source.bytes instanceof Uint8Array)) return [];
 				return scannedPagesOf(qpdf, deps.mupdf, source.bytes, source.pages);
 			}),
 
 		readScanPage: (source, pageIndex, reuse) =>
 			guard(async () => {
 				const none = { text: { words: [], skipped: 0 }, reuse: { sourceId: source?.id ?? '', pageIndex, outcome: { ok: false, why: 'failed' } as PageOutcome }, ms: 0 };
-				if (!source || source.kind !== 'pdf' || !scanReader) return none;
+				if (!source || source.kind === 'blank' || !scanReader) return none;
 				if (!Number.isInteger(pageIndex) || pageIndex < 0 || pageIndex >= source.pages.length) {
 					throw new EngineError('internal', 'That page is not in the file.');
 				}
