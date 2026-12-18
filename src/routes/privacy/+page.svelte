@@ -102,6 +102,12 @@
 				copying are not carried into your export.
 			</li>
 			<li>
+				<strong>A diagnostic log</strong> of what this tab did (file names, types and sizes, steps, checks and
+				errors; never what is in your files or the words read from them) is kept in memory only, for this tab, and
+				is gone when you close it. It is never saved or sent; it is copied to your clipboard only when you press
+				Copy log, so you can paste it into a bug report yourself.
+			</li>
+			<li>
 				<strong>Private windows</strong> keep nothing once closed. Some browsers, Safari among them, may also clear
 				it when the site has not been used for a while.
 			</li>

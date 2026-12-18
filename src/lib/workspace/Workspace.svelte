@@ -4,6 +4,7 @@
 	import { pushState, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { describeError } from '../ui/error-report';
+	import { copyLog, logEvent } from '../ui/diag-log';
 	import { campaign } from '../site/site';
 	import type { PageId } from '../core/types';
 	import { getApp } from '../app';
@@ -49,6 +50,18 @@
 	const session = getSession();
 	const saved = useSession(session);
 	let saveOpen = $state(false);
+	/** "Copy log" on intake and zip notices; where the clipboard is blocked, Settings shows the log to copy by hand. */
+	const copyLogAction = {
+		label: 'Copy log',
+		run: () =>
+			void copyLog().then((ok) =>
+				toasts.show(
+					ok
+						? { message: 'Copied the diagnostic log.', tone: 'ok' }
+						: { message: 'Copying was blocked here. Open Settings and choose Copy diagnostic log to see it.', tone: 'info', action: { label: 'Settings', run: () => (saveOpen = true) } }
+				)
+			)
+	};
 
 	const ACCEPT = 'application/pdf,.pdf,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/heic,image/heif,.heic,.heif,image/*,application/zip,application/x-zip-compressed,.zip';
 	const THUMB_KEY = 'pdf-workspace.thumb';
@@ -115,7 +128,10 @@
 		onOpened: (source, info) => session.noteOpened(source, info),
 		onTitle: (t) => session.setTitle(t),
 		askPassword,
-		notify: (m) => toasts.show({ message: m.message, tone: m.tone }),
+		notify: (m) => {
+			if (m.log) logEvent('notice', m.message);
+			toasts.show({ message: m.message, tone: m.tone, action: m.log ? copyLogAction : undefined });
+		},
 		onFirstPages: async (ids) => {
 			if (enterOnPages) {
 				enterOnPages = false;

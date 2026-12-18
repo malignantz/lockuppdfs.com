@@ -10,6 +10,7 @@ import type { EngineClient } from '../engine/client';
 import { EngineError } from '../engine/errors';
 import { classifyFile, looksLikeZipName, pngName, zipTitle } from './logic';
 import type { ZipExpansion } from './zip-import';
+import { describeArg, logEvent } from '../ui/diag-log';
 
 export interface IntakeJob {
 	id: number;
@@ -28,7 +29,8 @@ export interface IntakeDeps {
 	engine: EngineClient;
 	/** Resolve with the password, or null to skip the file. */
 	askPassword: (ask: PasswordAsk) => Promise<string | null>;
-	notify: (msg: { message: string; tone?: 'info' | 'ok' | 'error' }) => void;
+	/** `log`: offer "Copy log" with it (a failure or a skip someone may want to report). */
+	notify: (msg: { message: string; tone?: 'info' | 'ok' | 'error'; log?: boolean }) => void;
 	/** A batch finished; `ids` are the new pages in order. */
 	onBatchDone: (result: { ids: PageId[]; insertedAt: number; anchored: boolean }) => void;
 	/** The first page of a batch exists (scroll it into view early). */
@@ -112,8 +114,9 @@ export function createIntake(deps: IntakeDeps) {
 			try {
 				const x = await zip.expandZip(file, { onProgress: (d, t) => rename(jobIds[i], `${zipName} (${d} of ${t})`) });
 				const origin: ZipOrigin = { name: zipName, expansion: x, opened: 0 };
+				logEvent('zip', `${zipName} (${file.size} bytes): ${x.files.length} to open, ${x.unsupported.length} not PDFs or pictures, ${x.encrypted.length} password-protected, ${x.nested.length} nested, ${x.problems.length} unreadable`);
 				if (x.files.length === 0) {
-					deps.notify({ message: zip.zipSummary(zipName, x, 0), tone: 'error' });
+					deps.notify({ message: zip.zipSummary(zipName, x, 0), tone: 'error', log: true });
 					continue;
 				}
 				for (const f of x.files) {
@@ -122,7 +125,8 @@ export function createIntake(deps: IntakeDeps) {
 					items.push({ file: f, jobId: id, zip: origin });
 				}
 			} catch (e) {
-				deps.notify({ message: zip.zipErrorMessage(zipName, e), tone: 'error' });
+				logEvent('zip', `${zipName}: failed: ${e instanceof Error ? e.message : String(e)}`);
+				deps.notify({ message: zip.zipErrorMessage(zipName, e), tone: 'error', log: true });
 			} finally {
 				drop(jobIds[i]);
 			}
@@ -163,12 +167,14 @@ export function createIntake(deps: IntakeDeps) {
 			try {
 				const source = await openFile(file, name, jobId);
 				if (source && opts.origin) source.origin = opts.origin;
+				logEvent('intake', `${name} (${file.type || 'no type'}, ${file.size} bytes${zip ? `, from ${zip.name}` : ''}): ${source ? `opened, ${source.pages.length} pages` : 'not opened'}`);
 				if (source && source.pages.length) {
 					opened.push({ source, name });
 					if (zip) zip.opened++;
 				}
 			} catch (e) {
-				deps.notify({ message: describeError(name, e), tone: 'error' });
+				logEvent('intake', `${name} (${file.type || 'no type'}, ${file.size} bytes): failed: ${describeArg(e)}`);
+				deps.notify({ message: describeError(name, e), tone: 'error', log: true });
 			} finally {
 				drop(jobId);
 			}
@@ -178,7 +184,7 @@ export function createIntake(deps: IntakeDeps) {
 			const { zipSummary, hasSkips } = await import('./zip-import');
 			for (const o of origins) {
 				if (o.opened > 0 && o.opened === o.expansion.files.length && !hasSkips(o.expansion)) continue;
-				deps.notify({ message: zipSummary(o.name, o.expansion, o.opened), tone: o.opened ? 'info' : 'error' });
+				deps.notify({ message: zipSummary(o.name, o.expansion, o.opened), tone: o.opened ? 'info' : 'error', log: true });
 			}
 		};
 		if (!opened.length) return zipNotes();

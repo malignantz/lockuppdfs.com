@@ -2,6 +2,7 @@
 	import Button from '../ui/Button.svelte';
 	import Dialog from '../ui/Dialog.svelte';
 	import Toggle from '../ui/Toggle.svelte';
+	import CopyLog from '../ui/CopyLog.svelte';
 
 	/** "Your work on this device": the switch, Forget all my work, and what is saved. */
 	interface Props {
@@ -41,6 +42,10 @@
 			<p class="caption">Deletes all saved work from this device now, including the work that is open. To forget one piece of work, use its card on Home.</p>
 		</div>
 		<p class="caption">Saved signatures are kept apart from this. Delete them in the signature tool.</p>
+		<div class="diag">
+			<CopyLog label="Copy diagnostic log" />
+			<p class="caption">For a bug report: what this tab did (file names, sizes, steps and errors, never what is in your files). It is kept only in memory and copied only when you press it.</p>
+		</div>
 	</div>
 	{#snippet actions()}
 		<Button variant="quiet" onclick={() => (open = false)}>Close</Button>
@@ -61,6 +66,12 @@
 	.forget {
 		display: grid;
 		gap: var(--s-2);
+		justify-items: start;
+	}
+
+	.diag {
+		display: grid;
+		gap: var(--s-1);
 		justify-items: start;
 	}
 

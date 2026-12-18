@@ -23,6 +23,7 @@
 import { inflate, inflateSync } from 'fflate';
 import { crc32 } from './zip';
 import { inflate64 } from './inflate64';
+import { logEvent } from '../ui/diag-log';
 
 export const ZIP_LIMITS = {
 	/** Sum of the uncompressed sizes of everything inflated (nested zips included): the engine's own 1 GB file limit. */
@@ -351,7 +352,9 @@ export async function expandZip(
 	res.encrypted.sort(compareNatural);
 	res.problems.sort((a, b) => compareNatural(a.path, b.path));
 
+	// Every entry goes to the in-memory log; DevTools hears about it only when something was skipped.
 	if (res.problems.length || res.encrypted.length) logDiagnostics(file, data, diag);
+	else logEvent('zip', diagText(file, data, diag));
 
 	if (res.files.length === 0 && res.encrypted.length > 0 && res.unsupported.length === 0 && res.problems.length === 0) {
 		throw new ZipError('encrypted', 'This zip is password-protected.');
@@ -366,12 +369,17 @@ export async function expandZip(
 }
 
 function logDiagnostics(file: File, data: Uint8Array, diag: DiagRow[], error?: unknown) {
+	// console.warn also reaches the in-memory log (diag-log wraps it).
+	console.warn(diagText(file, data, diag, error));
+}
+
+function diagText(file: File, data: Uint8Array, diag: DiagRow[], error?: unknown): string {
 	const head = `[zip import] ${file.name || 'zip'}: ${data.length} bytes${error ? `, failed: ${error instanceof Error ? error.message : String(error)}` : ''}`;
 	const rows = diag.map(
 		(d) =>
 			`  ${d.path} | method ${d.method} (${METHOD_NAMES[d.method] ?? '?'}) | flags 0x${d.flags.toString(16).padStart(4, '0')} | central comp/size ${d.central} | local ${d.local} | extra c/l ${d.extra} | at ${d.offset} | ${d.result}`
 	);
-	console.warn([head, ...rows].join('\n'));
+	return [head, ...rows].join('\n');
 }
 
 async function walk(

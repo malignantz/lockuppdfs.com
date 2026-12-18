@@ -10,6 +10,8 @@
 	import Progress from '../ui/Progress.svelte';
 	import Select from '../ui/Select.svelte';
 	import Toggle from '../ui/Toggle.svelte';
+	import CopyLog from '../ui/CopyLog.svelte';
+	import { checkLine, logEvent, quotesDocument } from '../ui/diag-log';
 	import { focusables } from '../ui/focus';
 	import CampaignAsk from '../site/CampaignAsk.svelte';
 	import { exportEvents, exported } from '../site/usage';
@@ -718,6 +720,10 @@
 			}
 			done.url = URL.createObjectURL(done.blob);
 			phase = done;
+			logEvent(
+				'export',
+				`done: ${done.made}, ${done.pageCount} pages, ${done.blob.size} bytes; checks: ${done.checks.map(checkLine).join('; ')}${done.result?.ocr ? `; ${ocrSummary(done.result.ocr).join(' ')}` : ''}`
+			);
 			exported(exportEvents(options, { made: done.made, pictureKind, extract: mode === 'extract', redacting: plan.redactions > 0, oversized, limits: plan.limits.length > 0, readCap: OCR_PAGE_CAP }));
 		} catch (err) {
 			if (isEngineErrorShape(err) && err.code === 'cancelled') {
@@ -732,6 +738,11 @@
 					? err
 					: { code: 'internal', message: 'Something went wrong while building the file. Nothing was saved.' }
 			};
+			{
+				const e = phase.error;
+				const why = quotesDocument(e.checks) ? '(message withheld: it names blacked-out words)' : e.message;
+				logEvent('export', `failed: ${e.code}: ${why}${e.checks?.length ? `; checks: ${e.checks.map(checkLine).join('; ')}` : ''}${isEngineErrorShape(err) ? '' : `; ${err instanceof Error ? `${err.name}: ${err.message}` : String(err)}`}`);
+			}
 		} finally {
 			abort = null;
 			progress = null;
@@ -884,6 +895,7 @@
 				<li><strong>{TITLES[c.name] ?? c.name}:</strong> {c.ok ? 'passed' : 'failed'}. {c.detail}</li>
 			{/each}
 		</ul>
+		{#if phase.kind === 'done'}<CopyLog />{/if}
 	</details>
 {/snippet}
 
@@ -1257,6 +1269,7 @@
 				{@render checkList(err.checks, plan.count)}
 			{/if}
 			<p class="caption">No file was made. Your pages are unchanged; you can try again or change the options.</p>
+			<CopyLog />
 		</div>
 	{/if}
 
