@@ -297,7 +297,8 @@ export function zipSummary(zipName: string, x: ZipExpansion, added: number): str
 	if (added > 0) parts.push(`Added ${added === 1 ? '1 file' : `${added} files`} from ${zipName}.`);
 	else parts.push(`Nothing was added from ${zipName}.`);
 	if (x.unsupported.length) {
-		parts.push(`Skipped ${x.unsupported.length} that ${x.unsupported.length === 1 ? 'is' : 'are'}n’t PDFs or pictures: ${listNames(x.unsupported)}.`);
+		const n = x.unsupported.length;
+		parts.push(`Skipped ${n} that ${n === 1 ? 'isn’t a PDF or picture' : 'aren’t PDFs or pictures'}: ${listNames(x.unsupported)}.`);
 	}
 	if (x.encrypted.length) {
 		parts.push(`Skipped ${x.encrypted.length} that ${x.encrypted.length === 1 ? 'is' : 'are'} password-protected: ${listNames(x.encrypted)}.`);
