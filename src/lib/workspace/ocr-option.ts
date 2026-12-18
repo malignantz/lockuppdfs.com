@@ -78,12 +78,12 @@ export function pagesToRead(refs: readonly Pick<PageRef, 'sourceId' | 'pageIndex
  * This is the whole "mark my pages as photo documents" contract: open the picture with
  * engine.openImage and the pages are read by default.
  */
-export function isPhotoSource(source: Pick<Source, 'kind'> | undefined): boolean {
-	return source?.kind === 'image';
+export function isPhotoSource(source: Pick<Source, 'kind' | 'origin'> | undefined): boolean {
+	return source?.kind === 'image' || source?.origin === 'scan';
 }
 
 /** How many of `refs` (scannedRefs) are pages of a photo source. */
-export function photoCount(refs: readonly Pick<PageRef, 'sourceId'>[], sources: readonly Pick<Source, 'id' | 'kind'>[]): number {
+export function photoCount(refs: readonly Pick<PageRef, 'sourceId'>[], sources: readonly Pick<Source, 'id' | 'kind' | 'origin'>[]): number {
 	const photo = new Set(sources.filter((s) => isPhotoSource(s)).map((s) => s.id));
 	return refs.filter((r) => photo.has(r.sourceId)).length;
 }

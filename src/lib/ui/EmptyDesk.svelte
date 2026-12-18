@@ -23,7 +23,7 @@
 		onscan?: () => void;
 	}
 
-	let { onfiles, accept = 'application/pdf,.pdf,image/png,image/jpeg,image/webp,image/gif,image/heic,image/*', top, newWork, onscan }: Props =
+	let { onfiles, accept = 'application/pdf,.pdf,image/png,image/jpeg,image/webp,image/gif,image/heic,image/*,application/zip,application/x-zip-compressed,.zip', top, newWork, onscan }: Props =
 		$props();
 
 	// Ordered by how often people need each one (the demand table in the plan). The first

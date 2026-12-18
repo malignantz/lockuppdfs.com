@@ -48,10 +48,10 @@ export interface Source {
 	 */
 	limits?: SourceLimits;
 	/**
-	 * Added 2026-12-18 (phone scanner, branch `phone-scanner`): how the source came in.
+	 * Added 2026-12-18 (phone scanner): how the source came in.
 	 * 'scan': a page photographed with "Scan a document", straightened to a page picture
-	 * (one JPEG per source, kind 'image'). Such pages are photos of paper, so an export
-	 * should make them searchable by default (the `ocr-photos` branch reads this flag).
+	 * (one JPEG per source, kind 'image'). Like every picture source it counts as a photo
+	 * document (`isPhotoSource`), so an export reads it by default.
 	 * Absent for everything else (files the user picked or dropped). Saved with the work.
 	 */
 	origin?: 'scan';

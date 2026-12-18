@@ -150,6 +150,13 @@ export function slotAfterSelection(pages: readonly { id: PageId }[], selected: R
 
 // ---------------------------------------------------------------- intake
 
+const ZIP_MIMES = ['application/zip', 'application/x-zip-compressed', 'application/x-zip'];
+
+/** A zip is opened by the lazily loaded zip-import module; this only decides to call it. */
+export function looksLikeZipName(name: string, mime = ''): boolean {
+	return /\.zip$/i.test(name) || ZIP_MIMES.includes(mime);
+}
+
 export type FileKind =
 	| { kind: 'pdf' }
 	| { kind: 'image'; mime: 'image/jpeg' | 'image/png' }
