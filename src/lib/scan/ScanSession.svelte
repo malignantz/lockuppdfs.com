@@ -234,11 +234,13 @@
 	}}
 >
 	<header class="top">
-		<IconButton icon="close" label="Stop scanning" tooltip={false} onclick={cancel} />
+		<span class="end"><IconButton icon="close" label="Stop scanning" tooltip={false} onclick={cancel} /></span>
 		<h2 class="title num">
 			{#if current}Page {pageNo}{:else if pages.length}{pages.length === 1 ? '1 page' : `${pages.length} pages`}{:else}Scan a document{/if}
 		</h2>
-		<span class="spacer"></span>
+		<span class="end right">
+			{#if current && !sel}<Button variant="quiet" icon="camera" onclick={retake}>Retake</Button>{/if}
+		</span>
 	</header>
 
 	<div class="options">
@@ -304,7 +306,6 @@
 			<Button variant="quiet" icon="trash" onclick={() => remove(sel)}>Delete</Button>
 		{:else}
 			{#if current}
-				<IconButton icon="camera" label="Retake" tooltip={false} class="retake" onclick={retake} />
 				<Button variant="secondary" icon="add" class="grow" onclick={takeAnother}>Take another</Button>
 			{:else}
 				<Button variant="secondary" icon="camera" class="grow" disabled={!!busy} onclick={retake}>Take a photo</Button>
@@ -375,8 +376,14 @@
 		font-weight: 600;
 	}
 
-	.spacer {
-		width: 44px;
+	/* Equal ends keep the title centred. */
+	.end {
+		display: flex;
+		flex: 0 0 7.5rem;
+	}
+
+	.end.right {
+		justify-content: flex-end;
 	}
 
 	.options {
@@ -530,12 +537,6 @@
 	.bar :global(.grow) {
 		flex: 1 1 0;
 		min-width: 0;
-	}
-
-	.bar :global(.retake) {
-		flex: none;
-		width: 48px;
-		height: 48px;
 	}
 
 	.num {
