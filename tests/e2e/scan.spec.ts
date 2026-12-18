@@ -75,7 +75,7 @@ function readPages(bytes: Uint8Array) {
 test.describe('on a phone', () => {
 	test.skip(({ isMobile }) => !isMobile, 'phones only');
 
-	test('scan two pages, adjust a corner, export one PDF of two Letter pages', async ({ page }) => {
+	test('scan two pages, adjust a corner, export one PDF of two Letter pages', async ({ page, guard }) => {
 		test.setTimeout(180_000);
 		await page.goto('/');
 		const scanButton = page.getByRole('button', { name: 'Scan a document' });
@@ -147,6 +147,9 @@ test.describe('on a phone', () => {
 		// Well under 1 MB a page.
 		expect(bytes.length / 2).toBeLessThan(700_000);
 		console.log(`scan export: ${bytes.length} bytes for 2 pages`);
+		// Photos are read by default now (ocr-photos), and these synthetic pages carry no text:
+		// Tesseract says so on the console and the export skips the pages. Nothing else may be logged.
+		guard.consoleErrors.splice(0, guard.consoleErrors.length, ...guard.consoleErrors.filter((e) => e !== 'Too few characters. Skipping this page'));
 	});
 
 	test('pages from a scan can be turned or deleted before Done; stopping asks first', async ({ page }) => {
