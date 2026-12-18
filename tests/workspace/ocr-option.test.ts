@@ -3,8 +3,14 @@ import { OCR_CAP, OCR_MAX, readerSlots } from '../../src/lib/engine/ocr/stage';
 import {
 	OCR_PAGE_CAP,
 	OCR_PAGE_MAX,
+	PHONE_SLOWDOWN,
 	aboutTime,
 	countScanned,
+	isPhotoSource,
+	ocrPageLimit,
+	ocrPhoneHint,
+	photoCount,
+	scannedRefs,
 	ocrCapNotice,
 	ocrKeepOpen,
 	ocrProgressText,
@@ -17,7 +23,7 @@ import {
 	readAllLabel
 } from '../../src/lib/workspace/ocr-option';
 import { DEFAULT_FORM, buildExportOptions } from '../../src/lib/workspace/logic';
-import type { PageRef, Source } from '../../src/lib/core/types';
+import type { ExportProgress, PageRef, Source } from '../../src/lib/core/types';
 
 describe('Make scanned pages searchable: dialog words', () => {
 	it('uses the engine cap, ceiling and reader count', () => {
@@ -121,9 +127,32 @@ describe('Make scanned pages searchable: dialog words', () => {
 		const page = (sourceId: string, pageIndex: number, redact = false) =>
 			({ id: `${sourceId}${pageIndex}`, sourceId, pageIndex, rotation: 0, stamps: redact ? [{ id: 'r', kind: 'redact', box: { x: 0, y: 0, w: 0.1, h: 0.1 } }] : [] }) as PageRef;
 		const pages = [page('a', 0), page('a', 1), page('a', 2, true), page('a', 2), page('b', 0), page('c', 0)];
-		expect(await countScanned(engine, pages, [src('a'), src('b'), src('c', 'image')])).toBe(2);
-		expect(await countScanned(engine, pages, [src('a'), src('b'), src('c', 'image')])).toBe(2);
+		expect(await countScanned(engine, pages, [src('a'), src('b'), src('c', 'blank')])).toBe(2);
+		expect(await countScanned(engine, pages, [src('a'), src('b'), src('c', 'blank')])).toBe(2);
 		expect(asks).toBe(2);
+	});
+
+	it('photo sources are asked like PDFs and counted as photos; phone limits and time', async () => {
+		const engine = { scannedPages: async (s: Source) => (s.id === 'p' ? [0] : s.id === 'a' ? [0] : []) };
+		const src = (id: string, kind: Source['kind'] = 'pdf') => ({ id, kind }) as Source;
+		const page = (sourceId: string) => ({ id: sourceId, sourceId, pageIndex: 0, rotation: 0, stamps: [] }) as PageRef;
+		const sources = [src('a'), src('p', 'image'), src('q', 'image')];
+		const refs = await scannedRefs(engine, [page('a'), page('p'), page('q')], sources);
+		expect(refs.map((r) => r.sourceId)).toEqual(['a', 'p']);
+		expect(photoCount(refs, sources)).toBe(1);
+		expect(isPhotoSource(src('p', 'image'))).toBe(true);
+		expect(isPhotoSource(src('a'))).toBe(false);
+		// Phone: 10 pages, "Read all" up to 60, five times the desktop time.
+		expect(ocrPageLimit(false, true)).toBe(10);
+		expect(ocrPageLimit(true, true)).toBe(60);
+		expect(offerReadAll(10, true)).toBe(false);
+		expect(offerReadAll(11, true)).toBe(true);
+		expect(ocrCapNotice(12, false, true)).toBe('This file has 12 scanned pages. The first 10 will be made searchable.');
+		expect(readAllLabel(100, true)).toBe('Read the first 60 pages');
+		expect(ocrSeconds(5, 8, true)).toBeCloseTo(ocrSeconds(5, 8) * PHONE_SLOWDOWN);
+		expect(ocrPhoneHint(5, 8)).toContain('Takes about 2 minutes on this phone.');
+		expect(ocrKeepOpen({ stage: 'ocr', done: 0, total: 2 } as ExportProgress, true)).toBe(true);
+		expect(ocrKeepOpen({ stage: 'ocr', done: 0, total: 2 } as ExportProgress)).toBe(false);
 	});
 
 	it('asks the engine only when the option is on and a page qualifies', () => {
@@ -143,5 +172,10 @@ describe('Make scanned pages searchable: dialog words', () => {
 		expect(all.ok && all.options.ocrPages).toBe(OCR_PAGE_MAX);
 		const allOff = buildExportOptions({ ...f, ocr: false, ocrAll: true }, { ...ctx, scanned: 34 });
 		expect(allOff.ok && allOff.options.ocrPages).toBeUndefined();
+		// A phone asks for its own limits: 10, or with "Read all" 60.
+		const ph = buildExportOptions(f, { ...ctx, scanned: 34, phone: true });
+		expect(ph.ok && ph.options.ocrPages).toBe(10);
+		const phAll = buildExportOptions({ ...f, ocrAll: true }, { ...ctx, scanned: 34, phone: true });
+		expect(phAll.ok && phAll.options.ocrPages).toBe(60);
 	});
 });
