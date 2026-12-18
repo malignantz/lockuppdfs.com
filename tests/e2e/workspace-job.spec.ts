@@ -340,7 +340,7 @@ test('editor undo is scoped to the editing session', async ({ page }, info) => {
 	await expect(options(page).nth(0)).toHaveAttribute('aria-label', 'Page 1, multi.pdf page 1');
 });
 
-test('offline after the first load: open, type a signature, export', async ({ page, context }, info) => {
+test('offline after the first load: open, type a signature, export', async ({ page, context, guard }, info) => {
 	test.skip(info.project.name !== 'desktop-chrome', 'one project is enough');
 	test.setTimeout(120_000);
 	await page.goto('/');
@@ -365,4 +365,10 @@ test('offline after the first load: open, type a signature, export', async ({ pa
 	await page.getByRole('dialog', { name: 'Export PDF' }).getByRole('button', { name: 'Export', exact: true }).click();
 	await expect(page.getByText('Checked: 13 pages, opens cleanly.')).toBeVisible({ timeout: 60_000 });
 	await context.setOffline(false);
+	// MuPDF is lazy by design (scripts/precache-list.mjs: ~10 MB, cached on first use). Features
+	// that need it (text selection, scan and blank-field detection) quietly do without it offline
+	// until it has been used once online; the engine logs that one failed chunk load. Nothing
+	// else may be logged.
+	const lazyChunk = /Failed to fetch dynamically imported module: .*\/_app\/immutable\/workers\/chunks\//;
+	guard.consoleErrors.splice(0, guard.consoleErrors.length, ...guard.consoleErrors.filter((e) => !lazyChunk.test(e)));
 });
