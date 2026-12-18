@@ -5,6 +5,7 @@
 	import type { IconName } from './icons';
 	import { campaign } from '../site/site';
 	import LockupSplash from '../site/LockupSplash.svelte';
+	import { SCAN_LABEL } from '../scan/scan.svelte';
 
 	/**
 	 * The empty state. The whole desk (the window) is the drop target while this
@@ -18,9 +19,11 @@
 		top?: Snippet;
 		/** Said under "Choose files" when there is work already (new files start new work). */
 		newWork?: string;
+		/** "Scan a document" (phones only: the workspace passes it when the device can scan). */
+		onscan?: () => void;
 	}
 
-	let { onfiles, accept = 'application/pdf,.pdf,image/png,image/jpeg,image/webp,image/gif,image/heic,image/*', top, newWork }: Props =
+	let { onfiles, accept = 'application/pdf,.pdf,image/png,image/jpeg,image/webp,image/gif,image/heic,image/*', top, newWork, onscan }: Props =
 		$props();
 
 	// Ordered by how often people need each one (the demand table in the plan). The first
@@ -95,7 +98,7 @@
 <svelte:window {ondragenter} {ondragover} {ondragleave} {ondrop} />
 
 {#if campaign}
-	<LockupSplash {campaign} {onfiles} {accept} {dragging} {features} first={FIRST} {top} {newWork} />
+	<LockupSplash {campaign} {onfiles} {accept} {dragging} {features} first={FIRST} {top} {newWork} {onscan} />
 {:else}
 <section class="desk" class:dragging aria-labelledby="empty-title">
 	<div class="stage">
@@ -120,6 +123,9 @@
 
 		<div class="cta">
 			<Button variant="primary" size="lg" icon="add" onclick={() => input?.click()}>Choose files</Button>
+			{#if onscan}
+				<Button variant="secondary" size="lg" icon="camera" onclick={onscan}>{SCAN_LABEL}</Button>
+			{/if}
 			<span class="drop-hint">or drop them anywhere on this page</span>
 			{#if newWork}<p class="new-work">{newWork}</p>{/if}
 			<input

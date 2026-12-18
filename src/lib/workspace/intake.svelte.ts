@@ -40,6 +40,11 @@ export interface IntakeDeps {
 	onOpened?: (source: Source, info: { original: Uint8Array; needsPassword: boolean }) => void;
 }
 
+/** How a batch came in. `origin` is set on every source it adds (Source.origin). */
+export interface AddOptions {
+	origin?: Source['origin'];
+}
+
 const MAX_IMAGE_PIXELS = 100_000_000;
 /** The "this PDF has a form" note is shown once per visit. */
 let formNoteShown = false;
@@ -51,16 +56,16 @@ export function createIntake(deps: IntakeDeps) {
 	/** True until the first engine call settles: the worker and qpdf are loading. */
 	let engineCold = $state(true);
 	let running = false;
-	const batches: { files: File[]; jobIds: number[] }[] = [];
+	const batches: { files: File[]; jobIds: number[]; opts: AddOptions }[] = [];
 
-	function add(files: File[]) {
+	function add(files: File[], opts: AddOptions = {}) {
 		if (files.length === 0) return;
 		const jobIds = files.map((f) => {
 			const id = nextId++;
 			jobs.push({ id, name: f.name || 'pasted file', status: 'waiting' });
 			return id;
 		});
-		batches.push({ files, jobIds });
+		batches.push({ files, jobIds, opts });
 		if (!running) void run();
 	}
 
@@ -79,14 +84,14 @@ export function createIntake(deps: IntakeDeps) {
 		try {
 			while (batches.length) {
 				const batch = batches.shift()!;
-				await runBatch(batch.files, batch.jobIds);
+				await runBatch(batch.files, batch.jobIds, batch.opts);
 			}
 		} finally {
 			running = false;
 		}
 	}
 
-	async function runBatch(files: File[], jobIds: number[]) {
+	async function runBatch(files: File[], jobIds: number[], opts: AddOptions) {
 		// Open every file first (in order, one at a time), then add them all in one
 		// undo step, so "Undo" takes back the whole drop.
 		const s0 = store.state;
@@ -101,6 +106,7 @@ export function createIntake(deps: IntakeDeps) {
 			setStatus(jobId, 'opening');
 			try {
 				const source = await openFile(file, name, jobId);
+				if (source && opts.origin) source.origin = opts.origin;
 				if (source && source.pages.length) opened.push({ source, name });
 			} catch (e) {
 				deps.notify({ message: describeError(name, e), tone: 'error' });

@@ -222,7 +222,8 @@ function snapshotDoc(store: DocStore) {
 /** Two files, reordered, rotated, duplicated, a blank page, every stamp kind, form answers. */
 function buildWork(r: Rig) {
 	const a = source('a', 3, { hasForm: true, notes: ['Repaired a damaged cross-reference table.'] });
-	const b = source('b', 2);
+	// A page from the phone scanner keeps its origin through a save and a reopen.
+	const b = source('b', 2, { origin: 'scan' });
 	const blank: Source = { ...source('blank', 1), kind: 'blank', name: 'Blank page' };
 	r.session.noteOpened(a, { original: pdfBytes('orig-a'), needsPassword: false });
 	r.session.noteOpened(b, { original: pdfBytes('orig-b'), needsPassword: false });
