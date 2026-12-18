@@ -8,7 +8,8 @@ import type { PageId, Source } from '../core/types';
 import type { DocStore } from '../doc/store';
 import type { EngineClient } from '../engine/client';
 import { EngineError } from '../engine/errors';
-import { classifyFile, pngName } from './logic';
+import { classifyFile, looksLikeZipName, pngName } from './logic';
+import type { ZipExpansion } from './zip-import';
 
 export interface IntakeJob {
 	id: number;
@@ -40,6 +41,18 @@ export interface IntakeDeps {
 	onOpened?: (source: Source, info: { original: Uint8Array; needsPassword: boolean }) => void;
 }
 
+interface ZipOrigin {
+	name: string;
+	expansion: ZipExpansion;
+	/** Files from this zip that opened. */
+	opened: number;
+}
+interface BatchItem {
+	file: File;
+	jobId: number;
+	origin?: ZipOrigin;
+}
+
 const MAX_IMAGE_PIXELS = 100_000_000;
 /** The "this PDF has a form" note is shown once per visit. */
 let formNoteShown = false;
@@ -69,6 +82,47 @@ export function createIntake(deps: IntakeDeps) {
 		if (j) j.status = status;
 	}
 
+	function rename(id: number, name: string) {
+		const j = jobs.find((x) => x.id === id);
+		if (j) j.name = name;
+	}
+
+	/**
+	 * Replace each zip in the batch by the PDFs and pictures inside it (a job each, like
+	 * several dropped files). A zip that cannot be read adds nothing and says why.
+	 */
+	async function expandZips(files: File[], jobIds: number[]): Promise<BatchItem[]> {
+		const items: BatchItem[] = [];
+		for (let i = 0; i < files.length; i++) {
+			const file = files[i];
+			if (!looksLikeZipName(file.name, file.type)) {
+				items.push({ file, jobId: jobIds[i] });
+				continue;
+			}
+			const zipName = file.name || 'zip';
+			const zip = await import('./zip-import');
+			setStatus(jobIds[i], 'opening');
+			try {
+				const x = await zip.expandZip(file, { onProgress: (d, t) => rename(jobIds[i], `${zipName} (${d} of ${t})`) });
+				const origin: ZipOrigin = { name: zipName, expansion: x, opened: 0 };
+				if (x.files.length === 0) {
+					deps.notify({ message: zip.zipSummary(zipName, x, 0), tone: 'error' });
+					continue;
+				}
+				for (const f of x.files) {
+					const id = nextId++;
+					jobs.push({ id, name: f.name, status: 'waiting' });
+					items.push({ file: f, jobId: id, origin });
+				}
+			} catch (e) {
+				deps.notify({ message: zip.zipErrorMessage(zipName, e), tone: 'error' });
+			} finally {
+				drop(jobIds[i]);
+			}
+		}
+		return items;
+	}
+
 	function drop(id: number) {
 		const i = jobs.findIndex((x) => x.id === id);
 		if (i >= 0) jobs.splice(i, 1);
@@ -93,22 +147,33 @@ export function createIntake(deps: IntakeDeps) {
 		let anchor: PageId | null = null;
 		for (const p of s0.pages) if (s0.selection.has(p.id)) anchor = p.id;
 		const opened: { source: Source; name: string }[] = [];
+		const items = await expandZips(files, jobIds);
+		const origins = [...new Set(items.map((it) => it.origin).filter((o): o is ZipOrigin => !!o))];
 
-		for (let i = 0; i < files.length; i++) {
-			const file = files[i];
-			const jobId = jobIds[i];
+		for (const { file, jobId, origin } of items) {
 			const name = file.name || 'pasted file';
 			setStatus(jobId, 'opening');
 			try {
 				const source = await openFile(file, name, jobId);
-				if (source && source.pages.length) opened.push({ source, name });
+				if (source && source.pages.length) {
+					opened.push({ source, name });
+					if (origin) origin.opened++;
+				}
 			} catch (e) {
 				deps.notify({ message: describeError(name, e), tone: 'error' });
 			} finally {
 				drop(jobId);
 			}
 		}
-		if (!opened.length) return;
+		const zipNotes = async () => {
+			if (!origins.length) return;
+			const { zipSummary, hasSkips } = await import('./zip-import');
+			for (const o of origins) {
+				if (o.opened > 0 && o.opened === o.expansion.files.length && !hasSkips(o.expansion)) continue;
+				deps.notify({ message: zipSummary(o.name, o.expansion, o.opened), tone: o.opened ? 'info' : 'error' });
+			}
+		};
+		if (!opened.length) return zipNotes();
 
 		// Insert after the selection as it was when the drop started, if that page still exists.
 		const pages = store.state.pages;
@@ -130,6 +195,7 @@ export function createIntake(deps: IntakeDeps) {
 		}
 		deps.onFirstPages?.(added);
 		deps.onBatchDone({ ids: added, insertedAt, anchored });
+		await zipNotes();
 	}
 
 	async function call<T>(p: Promise<T>): Promise<T> {

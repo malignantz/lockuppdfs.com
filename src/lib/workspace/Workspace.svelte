@@ -48,7 +48,7 @@
 	const saved = useSession(session);
 	let saveOpen = $state(false);
 
-	const ACCEPT = 'application/pdf,.pdf,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/heic,image/heif,.heic,.heif,image/*';
+	const ACCEPT = 'application/pdf,.pdf,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/heic,image/heif,.heic,.heif,image/*,application/zip,application/x-zip-compressed,.zip';
 	const THUMB_KEY = 'pdf-workspace.thumb';
 
 	let grid: PageGrid | undefined = $state();

@@ -20,7 +20,7 @@
 		newWork?: string;
 	}
 
-	let { onfiles, accept = 'application/pdf,.pdf,image/png,image/jpeg,image/webp,image/gif,image/heic,image/*', top, newWork }: Props =
+	let { onfiles, accept = 'application/pdf,.pdf,image/png,image/jpeg,image/webp,image/gif,image/heic,image/*,application/zip,application/x-zip-compressed,.zip', top, newWork }: Props =
 		$props();
 
 	// Ordered by how often people need each one (the demand table in the plan). The first
