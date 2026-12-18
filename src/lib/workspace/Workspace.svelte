@@ -38,7 +38,9 @@
 	import { find } from '../find/find.svelte';
 	import FindBar from '../find/FindBar.svelte';
 	import { play, snapshot } from './flip';
-	import { createIntake, type PasswordAsk } from './intake.svelte';
+	import { createIntake, type AddOptions, type PasswordAsk } from './intake.svelte';
+	import ScanHost from '../scan/ScanHost.svelte';
+	import { canScan, SCAN_LABEL, startScan } from '../scan/scan.svelte';
 	import { holdBusy } from '../ui/busy';
 	import { addedMessage, keyboardMoveSlot, pastTense, plural, slotAfterSelection } from './logic';
 
@@ -248,7 +250,11 @@
 		return () => document.documentElement.style.removeProperty('--toast-offset');
 	});
 
+	/** "Scan a document" is offered (phones and tablets); decided once on mount. */
+	let scanOk = $state(false);
+
 	onMount(() => {
+		scanOk = canScan();
 		const mq = matchMedia('(max-width: 599px)');
 		const sync = () => (narrow = mq.matches);
 		sync();
@@ -512,18 +518,24 @@
 	// ------------------------------------------------------------ commands
 
 	/** Files from Home start new work; the work that was open stays saved as a card. */
-	async function homeFiles(files: File[]) {
+	async function homeFiles(files: File[], opts: AddOptions = {}) {
 		if (!files.length || intake.busy || saved.restoring) return;
 		if (!(await closeOpenWork('new'))) return;
-		addFiles(files);
+		addFiles(files, opts);
 		enterOnPages = true;
 		view = 'project';
 	}
 
-	function addFiles(files: File[]) {
+	function addFiles(files: File[], opts: AddOptions = {}) {
 		// Files into an empty workspace start a new job: the watermark switch goes back to off.
 		if (files.length && store.state.pages.length === 0 && !intake.busy) startNewJob();
-		intake.add(files);
+		intake.add(files, opts);
+	}
+
+	/** Pages from "Scan a document": into the open work, or from Home as new work. */
+	function scanned(files: File[]) {
+		if (inProject) addFiles(files, { origin: 'scan' });
+		else void homeFiles(files, { origin: 'scan' });
 	}
 
 	function pickFiles() {
@@ -942,6 +954,7 @@
 	const menuItems = $derived.by((): (MenuItem | 'separator')[] => {
 		const t = selCount > 0;
 		return [
+			...(scanOk ? [{ label: SCAN_LABEL, icon: 'camera', onselect: startScan } satisfies MenuItem, 'separator' as const] : []),
 			{ label: 'Select all', icon: 'select', hint: `${mod}+A`, onselect: selectAll, disabled: !hasPages },
 			{ label: 'Move to start', onselect: () => moveTo('start'), disabled: !t },
 			{ label: 'Move to end', onselect: () => moveTo('end'), disabled: !t },
@@ -1065,6 +1078,7 @@
 	{:else}
 		<EmptyDesk
 			onfiles={(files) => void homeFiles(files)}
+			onscan={scanOk ? startScan : undefined}
 			accept={ACCEPT}
 			newWork={saved.cards.length
 				? hasPages && !saved.cards[0].saved
@@ -1196,6 +1210,11 @@
 {/if}
 
 <div class="visually-hidden" aria-live="polite" aria-atomic="true">{live}</div>
+
+<!-- Last, so the file pickers above stay the page's first file inputs. -->
+{#if scanOk}
+	<ScanHost ondone={scanned} />
+{/if}
 
 <style>
 	.workspace {

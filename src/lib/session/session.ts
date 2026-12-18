@@ -898,7 +898,8 @@ export function createSession(deps: SessionDeps) {
 			originalSize: saved.originalSize,
 			wasEncrypted: saved.wasEncrypted,
 			notes: [...saved.notes],
-			...(saved.hasForm !== undefined ? { hasForm: saved.hasForm } : {})
+			...(saved.hasForm !== undefined ? { hasForm: saved.hasForm } : {}),
+			...(saved.origin ? { origin: saved.origin } : {})
 		};
 	}
 
@@ -949,7 +950,8 @@ export function createSession(deps: SessionDeps) {
 						originalSize: x.originalSize,
 						wasEncrypted: x.wasEncrypted,
 						notes: [...x.notes],
-						...(x.hasForm !== undefined ? { hasForm: x.hasForm } : {})
+						...(x.hasForm !== undefined ? { hasForm: x.hasForm } : {}),
+						...(x.origin ? { origin: x.origin } : {})
 					};
 				} else {
 					source = await reopen(x, b, ask);

@@ -41,6 +41,8 @@ export interface SavedSource {
 	wasEncrypted: boolean;
 	notes: string[];
 	hasForm?: boolean;
+	/** Source.origin (absent in records from before 2026-12-18). */
+	origin?: 'scan';
 	/** SHA-256 (hex) of the stored bytes. */
 	hash: string;
 	/** Length of the stored bytes. */
@@ -129,7 +131,7 @@ const pageRefCovered: Exclude<keyof PageRef, (typeof PAGE_REF_KEYS)[number]> ext
 void pageRefCovered;
 
 // `limits` is not stored: only protected files have it, and they are stored as given and opened again on restore.
-const SOURCE_KEYS = ['id', 'name', 'kind', 'bytes', 'pages', 'originalSize', 'wasEncrypted', 'notes', 'hasForm', 'limits'] as const satisfies readonly (keyof Source)[];
+const SOURCE_KEYS = ['id', 'name', 'kind', 'bytes', 'pages', 'originalSize', 'wasEncrypted', 'notes', 'hasForm', 'limits', 'origin'] as const satisfies readonly (keyof Source)[];
 const sourceCovered: Exclude<keyof Source, (typeof SOURCE_KEYS)[number]> extends never ? true : false = true;
 void sourceCovered;
 
@@ -171,6 +173,7 @@ export function buildRecord(input: RecordInput): SessionRecord {
 			needsPassword: b.needsPassword
 		};
 		if (s.hasForm !== undefined) out.hasForm = s.hasForm;
+		if (s.origin === 'scan') out.origin = s.origin;
 		return out;
 	});
 	const assets: SavedAsset[] = input.assets.map((a) => {
@@ -353,6 +356,7 @@ function readSource(v: unknown): SavedSource {
 	if (!fin(v.originalSize) || v.originalSize < 0 || typeof v.wasEncrypted !== 'boolean') fail('bad source facts');
 	if (!Array.isArray(v.notes) || !v.notes.every(str)) fail('bad source notes');
 	if (v.hasForm !== undefined && typeof v.hasForm !== 'boolean') fail('bad form flag');
+	if (v.origin !== undefined && v.origin !== 'scan') fail('bad source origin');
 	if (!str(v.hash) || !HASH.test(v.hash) || !Number.isInteger(v.size) || (v.size as number) <= 0) fail('bad source hash');
 	if (v.stored !== 'normalized' && v.stored !== 'original') fail('bad storage kind');
 	if (typeof v.needsPassword !== 'boolean') fail('bad password flag');
@@ -373,6 +377,7 @@ function readSource(v: unknown): SavedSource {
 		needsPassword: v.needsPassword
 	};
 	if (v.hasForm !== undefined) out.hasForm = v.hasForm as boolean;
+	if (v.origin === 'scan') out.origin = 'scan';
 	return out;
 }
 

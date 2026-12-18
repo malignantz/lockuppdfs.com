@@ -4,6 +4,7 @@
 	import type { IconName } from '../ui/icons';
 	import BookingPhoto from './BookingPhoto.svelte';
 	import { giveHref, type Campaign } from './site';
+	import { SCAN_LABEL } from '../scan/scan.svelte';
 
 	/**
 	 * The campaign build's start page ("Booking photo"): a booking photo of a PDF, the
@@ -21,9 +22,11 @@
 		first: number;
 		top?: Snippet;
 		newWork?: string;
+		/** "Scan a document", on phones only (see EmptyDesk): the first tool chip. */
+		onscan?: () => void;
 	}
 
-	let { campaign, onfiles, accept, dragging, features, first, top, newWork }: Props = $props();
+	let { campaign, onfiles, accept, dragging, features, first, top, newWork, onscan }: Props = $props();
 	const splash = $derived(campaign.splash);
 
 	let more = $state(typeof matchMedia === 'function' && matchMedia('(min-width: 760px) and (min-height: 760px)').matches);
@@ -76,6 +79,7 @@
 				<button type="button" class="choose" onclick={() => pick()}>
 					<Icon name="add" size={26} />Choose files
 				</button>
+
 				<span class="drop-hint">{splash.drop}</span>
 				<input
 					bind:this={input}
@@ -89,6 +93,9 @@
 				/>
 			</div>
 			<ul class="chips" aria-label="Popular tools">
+				{#if onscan}
+					<li><button type="button" class="tool" onclick={onscan}><Icon name="camera" size={18} />{SCAN_LABEL}</button></li>
+				{/if}
 				{#each chips as c (c.label)}
 					<li>
 						<button type="button" class="tool" title={c.tool} onclick={() => pick(c.pictures ? PICTURES : PDFS)}
@@ -360,6 +367,7 @@
 	.choose :global(.icon) {
 		stroke-width: 2.8;
 	}
+
 
 	/* Only where a pointer can drop files: the button sits in a drawn drop area. */
 	.drop-hint {

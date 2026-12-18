@@ -74,6 +74,12 @@ export const CLEAN = {
 	block: 64,
 	/** Paper level per block: this share of its pixels are at or below it. */
 	percentile: 0.9,
+	/**
+	 * A block darker than this share of its lightest neighbour holds something printed
+	 * (a shaded box, a photo) rather than paper in shadow, and takes the neighbour's paper
+	 * level, so the shading is kept. Light changes more gently than this across 64 px.
+	 */
+	step: 0.94,
 	/** A block's paper estimate is never taken below this share of the page's typical paper. */
 	floor: 0.7,
 	/** After evening out the light: at or above this is white, at or below `black` is black. */
@@ -142,40 +148,53 @@ export function cleanUp(img: Rgba): void {
 		const t = Math.max(0, Math.min(1, (v - CLEAN.black) / (CLEAN.white - CLEAN.black)));
 		lut[v] = Math.round(255 * Math.pow(t, CLEAN.gamma));
 	}
-	// Per pixel: bilinear paper estimate between block centres.
-	const rowP = [new Float32Array(w), new Float32Array(w), new Float32Array(w)];
+	// Per pixel: bilinear paper estimate between block centres, as a gain (255 / paper).
+	// Interpolated along x once per block row, then per pixel row between two of those.
+	const xs = new Float32Array(w);
+	const x0s = new Int32Array(w);
+	const x1s = new Int32Array(w);
+	for (let x = 0; x < w; x++) {
+		const gx = Math.max(0, Math.min(gw - 1, (x + 0.5) / B - 0.5));
+		x0s[x] = Math.floor(gx);
+		x1s[x] = Math.min(gw - 1, x0s[x] + 1);
+		xs[x] = gx - x0s[x];
+	}
+	const rows = grid.map((g) => {
+		const out: Float32Array[] = [];
+		for (let gy = 0; gy < gh; gy++) {
+			const r = new Float32Array(w);
+			for (let x = 0; x < w; x++) r[x] = g[gy * gw + x0s[x]] * (1 - xs[x]) + g[gy * gw + x1s[x]] * xs[x];
+			out.push(r);
+		}
+		return out;
+	});
+	const gain = [new Float32Array(w), new Float32Array(w), new Float32Array(w)];
 	for (let y = 0; y < h; y++) {
 		const gy = Math.max(0, Math.min(gh - 1, (y + 0.5) / B - 0.5));
 		const y0 = Math.floor(gy);
 		const y1 = Math.min(gh - 1, y0 + 1);
 		const fy = gy - y0;
 		for (let c = 0; c < 3; c++) {
-			const g = grid[c];
-			const row = rowP[c];
-			for (let x = 0; x < w; x++) {
-				const gx = Math.max(0, Math.min(gw - 1, (x + 0.5) / B - 0.5));
-				const x0 = Math.floor(gx);
-				const x1 = Math.min(gw - 1, x0 + 1);
-				const fx = gx - x0;
-				const top = g[y0 * gw + x0] * (1 - fx) + g[y0 * gw + x1] * fx;
-				const bot = g[y1 * gw + x0] * (1 - fx) + g[y1 * gw + x1] * fx;
-				row[x] = 255 / (top * (1 - fy) + bot * fy);
-			}
+			const top = rows[c][y0];
+			const bot = rows[c][y1];
+			const g = gain[c];
+			for (let x = 0; x < w; x++) g[x] = 255 / (top[x] + (bot[x] - top[x]) * fy);
 		}
+		const g0 = gain[0];
+		const g1 = gain[1];
+		const g2 = gain[2];
 		let i = y * w * 4;
 		for (let x = 0; x < w; x++, i += 4) {
-			data[i] = lut[Math.min(511, (data[i] * rowP[0][x]) | 0)];
-			data[i + 1] = lut[Math.min(511, (data[i + 1] * rowP[1][x]) | 0)];
-			data[i + 2] = lut[Math.min(511, (data[i + 2] * rowP[2][x]) | 0)];
+			let v = (data[i] * g0[x]) | 0;
+			data[i] = lut[v > 511 ? 511 : v];
+			v = (data[i + 1] * g1[x]) | 0;
+			data[i + 1] = lut[v > 511 ? 511 : v];
+			v = (data[i + 2] * g2[x]) | 0;
+			data[i + 2] = lut[v > 511 ? 511 : v];
 		}
 	}
 }
 
-/**
- * Replaces blocks clearly darker than their lightest neighbour (by more than 15%) with
- * that neighbour's value, a few times over, so a dark area up to several blocks wide is
- * filled in from its edges. Light that changes gradually (a few % per block) is kept.
- */
 function fillDark(src: Float32Array, w: number, h: number): Float32Array {
 	let g = src;
 	for (let pass = 0; pass < 8; pass++) {
@@ -190,7 +209,7 @@ function fillDark(src: Float32Array, w: number, h: number): Float32Array {
 						const Y = y + dy;
 						if ((dx || dy) && X >= 0 && Y >= 0 && X < w && Y < h) m = Math.max(m, g[Y * w + X]);
 					}
-				if (g[y * w + x] < 0.85 * m) {
+				if (g[y * w + x] < CLEAN.step * m) {
 					out[y * w + x] = m;
 					changed = true;
 				}
