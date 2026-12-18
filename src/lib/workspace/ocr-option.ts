@@ -11,9 +11,9 @@ export const OCR_PAGE_CAP = 20;
 /** Most pages one export reads with "Read all" on (the engine's OCR_MAX; checked by a test). */
 export const OCR_PAGE_MAX = 300;
 /**
- * The same two limits on a phone or tablet (touch), where a page takes about five times as
- * long (PHONE_SLOWDOWN; measured 2026-12-18, "OCR of photos" in the plan): 10 pages
- * unless "Read all", which stops at 60 (about 15 minutes with two readers).
+ * The same two limits on a phone or tablet (touch), where a page takes about one and a half times as
+ * long (PHONE_SLOWDOWN; measured 2026-12-18 on a Pixel 11 Pro, "OCR of photos" in the plan): 10 pages
+ * unless "Read all", which stops at 60 (about 6 minutes with two readers).
  */
 export const OCR_PHONE_CAP = 10;
 export const OCR_PHONE_MAX = 60;
@@ -129,11 +129,15 @@ const READ_S = 7;
 const REST_S = 0.6;
 
 /**
- * A phone or tablet is about five times slower than the desktop of the measurement: 7.3 s
- * of processor time a page here, and 4x to 6x for a mid-range Android (2026-12-18, the
- * plan's "OCR of photos"); the estimate uses the middle.
+ * A phone or tablet takes about 1.5 times the desktop estimate a page. First real
+ * measurement (2026-12-18, plan "OCR of photos"): a Pixel 11 Pro read 5 scanned pages in
+ * about 30 s, 6 s a page, where the estimate for a 4-core desktop (two readers) is 4.1 s a
+ * page (3.9 s measured on the box): 6 / 4.1 = 1.5. The earlier 5x was modelled from a
+ * throttled desktop and was three times too pessimistic for a current flagship. A
+ * mid-range phone is slower than this one, so the estimate is for a recent phone, not a
+ * promise; the done screen now says the measured speed.
  */
-export const PHONE_SLOWDOWN = 5;
+export const PHONE_SLOWDOWN = 1.5;
 
 /** About how long reading `pages` scanned pages takes, in seconds. */
 export function ocrSeconds(pages: number, cores: number, phone = false): number {

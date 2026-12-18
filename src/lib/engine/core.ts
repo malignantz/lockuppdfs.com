@@ -844,7 +844,7 @@ export function createCoreEngine(assets: EngineAssets, options: EngineOptions = 
 			if (redactJobs.length) checks.push(...(await verifyRedactions(deps, file, redactJobs, allowedText, password, (shrink?.imagesChanged ?? 0) > 0 || (printCap?.images ?? 0) > 0)));
 			if (numbering) checks.push(...(await verifyNumbering(deps, file, numbering.labels, password, numbering.numbering)));
 			if (made.length) checks.push(await verifyBlankFields(deps, file, made, password));
-			if (layered.size) checks.push(await verifyTextLayer(await pdfjs(), file, layered, password));
+			if (layered.size) checks.push(await verifyTextLayer(await pdfjs(), file, layered, password, reading?.read.length ? { ms: reading.readMs ?? 0, pages: reading.read.length } : undefined));
 			if (tagged) checks.push(await verifyTags(qpdf, file, tagged.expected, password));
 			if (wmJob) checks.push(await verifyWatermark(deps, file, wmJob.watermark, pages.length, password));
 			if (anyCrop) checks.push(await verifyCrops(deps, file, crops.rects, password));

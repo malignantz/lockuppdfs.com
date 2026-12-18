@@ -5,6 +5,7 @@
  */
 
 import type { BookmarksDropReason, ExportOptions, ExportResult, PageId, PageNumbering, PageRef, Source, TagsDropReason, VerifyCheck, Watermark } from '../core/types';
+import { formatReadTime } from '../core/read-time';
 import { numberingLabels } from '../engine/numbering';
 import type { OutputKind, PictureQuality } from './pictures-plan';
 import type { SplitRule } from './split-plan';
@@ -365,7 +366,9 @@ export function plainCheck(
 		case 'blank-fields':
 			return c.ok ? 'Every filled blank is a form field with your answer.' : 'Some filled blanks did not come out as form fields.';
 		case 'text-layer':
-			return c.ok ? 'The searchable text reads back on every page that got it.' : 'The searchable text did not read back.';
+			if (!c.ok) return 'The searchable text did not read back.';
+			// The reading time is said only when this export did the reading (ocrTiming); never parsed from the detail.
+			return `The searchable text reads back on every page that got it.${c.ocrTiming ? ` Reading took ${formatReadTime(c.ocrTiming.ms)}.` : ''}`;
 		case 'tags':
 			return c.ok ? 'Accessibility tags kept.' : 'The accessibility tags did not read back.';
 		case 'watermark':

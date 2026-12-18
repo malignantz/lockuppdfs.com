@@ -148,7 +148,7 @@ test('desktop: with "Make scanned pages searchable" too, the page is read and th
 	await expect(done.getByText('Checked: 4 pages, opens cleanly.')).toBeVisible({ timeout: 200_000 });
 	await expect(done.getByText(/made searchable/)).toBeVisible();
 	await expect(done.getByText('1 page made black and white.')).toBeVisible();
-	await expect(done.getByText('The searchable text reads back on every page that got it.', { exact: true })).toBeVisible();
+	await expect(done.getByText(/^The searchable text reads back on every page that got it\.( Reading took [^.]+\.)?$/)).toBeVisible();
 	await expect(done.getByText('Black and white pages: passed.', { exact: true })).toBeVisible();
 	const [download] = await Promise.all([page.waitForEvent('download'), done.getByRole('button', { name: 'Download' }).click()]);
 	const out = new Uint8Array(readFileSync((await download.path())!));
