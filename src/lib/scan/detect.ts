@@ -69,8 +69,14 @@ export const DETECT = {
 	minArea: 0.12,
 	/** Brightness step (0..255) that counts as an edge. */
 	edgeStep: 7,
-	/** Share of edge samples that must show the step. */
-	minSupport: 0.55,
+	/**
+	 * Share of edge samples that must show the step (mean over the edges in view).
+	 * Measured: empty tables reach at most 0.18, synthetic pages 1.0, the real photos
+	 * 0.5–1.0 (a page filling the frame leaves thin strips of table at its edges).
+	 */
+	minSupport: 0.4,
+	/** Least share for any one edge in view. */
+	minEdge: 0.3,
 	minAngle: 38,
 	maxAngle: 142
 };
@@ -103,7 +109,9 @@ export function detectPage(img: Rgba): Detection {
 	const area = polygonArea(shown) / (img.width * img.height);
 	if (!isConvex(quad) || !isConvex(shown) || angles.some((a) => a < DETECT.minAngle || a > DETECT.maxAngle)) return fallback('odd-shape', support.mean);
 	if (area < DETECT.minArea) return fallback('too-small', support.mean);
-	if (support.known < 2 || support.mean < DETECT.minSupport) return fallback('low-contrast', support.mean);
+	// Every edge in view must show the step somewhere: a page edge with none is a guess.
+	const weakest = Math.min(...support.perEdge.filter((v) => !Number.isNaN(v)));
+	if (support.known < 2 || support.mean < DETECT.minSupport || weakest < DETECT.minEdge) return fallback('low-contrast', support.mean);
 	return { quad: shown, found: true, score: support.mean };
 }
 

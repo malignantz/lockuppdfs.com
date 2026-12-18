@@ -243,32 +243,3 @@ function median(a: Float32Array): number {
 	const s = Array.from(a).sort((x, y) => x - y);
 	return s[s.length >> 1] ?? 255;
 }
-
-/** Turns an RGBA image a quarter clockwise `turns` times. */
-export function turnImage(img: Rgba, turns: number): Rgba {
-	const k = ((turns % 4) + 4) % 4;
-	if (k === 0) return img;
-	const { width: w, height: h, data } = img;
-	const W = k === 2 ? w : h;
-	const H = k === 2 ? h : w;
-	const out = new Uint8ClampedArray(w * h * 4);
-	const src = new Uint32Array(data.buffer, data.byteOffset, w * h);
-	const dst = new Uint32Array(out.buffer);
-	for (let y = 0; y < h; y++)
-		for (let x = 0; x < w; x++) {
-			let X: number;
-			let Y: number;
-			if (k === 1) {
-				X = h - 1 - y;
-				Y = x;
-			} else if (k === 2) {
-				X = w - 1 - x;
-				Y = h - 1 - y;
-			} else {
-				X = y;
-				Y = w - 1 - x;
-			}
-			dst[Y * W + X] = src[y * w + x];
-		}
-	return { width: W, height: H, data: out };
-}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyHomography, homography, outputSize, type Quad } from '../../src/lib/scan/geometry';
-import { cleanUp, turnImage, warpPerspective, type Rgba } from '../../src/lib/scan/warp';
+import { cleanUp, warpPerspective, type Rgba } from '../../src/lib/scan/warp';
 import { renderScene } from './synthetic';
 
 /** A photo of a page whose (u, v) in 0..1 is painted by `paint`, seen as quad `q` on a grey table. */
@@ -115,17 +115,5 @@ describe('cleanUp', () => {
 		const img = { width: W, height: H, data };
 		cleanUp(img);
 		expect(img.data[(256 * W + 256) * 4]).toBeLessThan(110);
-	});
-});
-
-describe('turnImage', () => {
-	it('turns clockwise: the top-left pixel goes to the top-right', () => {
-		const data = new Uint8ClampedArray(3 * 2 * 4);
-		data[0] = 200; // (0,0)
-		const t = turnImage({ width: 3, height: 2, data }, 1);
-		expect([t.width, t.height]).toEqual([2, 3]);
-		expect(t.data[(0 * 2 + 1) * 4]).toBe(200);
-		const back = turnImage(turnImage(t, 1), 2);
-		expect(back.data[0]).toBe(200);
 	});
 });
