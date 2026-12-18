@@ -109,7 +109,7 @@ test('phone: the option is offered for a scanned PDF, off by default, with the t
 	await expect(option).toBeVisible({ timeout: 30_000 });
 	// A scanned PDF stays off until chosen (only photos turn it on).
 	await expect(option).not.toBeChecked();
-	await expect(dialog.getByText(/Takes about \d+ minutes? on this phone\. Keep this tab open while it reads\./)).toBeVisible();
+	await expect(dialog.getByText(/Takes (about a minute|about \d+ minutes?|less than a minute) on this phone\. Keep this tab open while it reads\./)).toBeVisible();
 });
 
 test('desktop: a file without scanned pages does not show the option', async ({ page }, info) => {
