@@ -13,19 +13,40 @@
 
 	let { ondone }: Props = $props();
 
-	let input: HTMLInputElement | undefined = $state();
 	let Session: Component<{ first: File; ondone: (files: File[]) => void; onclose: () => void }> | null = $state(null);
 	let first: File | null = $state(null);
+	let holder: HTMLDivElement | undefined = $state();
+
+	// The camera input exists only while the camera is open, so the page's own file
+	// pickers stay its only file inputs the rest of the time.
+	function open() {
+		if (!holder || first) return;
+		holder.replaceChildren();
+		const input = document.createElement('input');
+		input.type = 'file';
+		input.accept = 'image/*';
+		input.setAttribute('capture', 'environment');
+		input.className = 'visually-hidden';
+		input.tabIndex = -1;
+		input.setAttribute('aria-hidden', 'true');
+		input.dataset.testid = 'scan-capture';
+		input.addEventListener('change', () => {
+			const file = input.files?.[0];
+			input.remove();
+			if (file) void start(file);
+		});
+		input.addEventListener('cancel', () => input.remove());
+		holder.append(input);
+		input.click();
+	}
 
 	$effect(() => {
-		registerCapture(input ?? null);
+		registerCapture(open);
 		return () => registerCapture(null);
 	});
 
-	async function onchange() {
-		const file = input?.files?.[0];
-		if (input) input.value = '';
-		if (!file || first) return;
+	async function start(file: File) {
+		if (first) return;
 		Session ??= (await import('./ScanSession.svelte')).default;
 		first = file;
 	}
@@ -35,17 +56,7 @@
 	}
 </script>
 
-<input
-	bind:this={input}
-	class="visually-hidden"
-	type="file"
-	accept="image/*"
-	capture="environment"
-	tabindex="-1"
-	aria-hidden="true"
-	data-testid="scan-capture"
-	{onchange}
-/>
+<div bind:this={holder} class="visually-hidden"></div>
 
 {#if Session && first}
 	<Session

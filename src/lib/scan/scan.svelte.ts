@@ -20,16 +20,16 @@ export function canScan(): boolean {
 	);
 }
 
-let capture: HTMLInputElement | null = null;
+let opener: (() => void) | null = null;
 
-/** ScanHost registers its camera input here (null when it unmounts). */
-export function registerCapture(el: HTMLInputElement | null) {
-	capture = el;
+/** ScanHost registers how it opens the camera here (null when it unmounts). */
+export function registerCapture(open: (() => void) | null) {
+	opener = open;
 }
 
 /** Opens the camera. Must run inside the tap's handler (browsers allow file pickers only then). */
 export function startScan() {
-	capture?.click();
+	opener?.();
 }
 
 export const SCAN_LABEL = 'Scan a document';
