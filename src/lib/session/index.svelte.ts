@@ -88,6 +88,10 @@ export function useSession(s: Session) {
 			subscribe();
 			return s.state;
 		},
+		get title() {
+			subscribe();
+			return s.title;
+		},
 		get line() {
 			subscribe();
 			return s.line;

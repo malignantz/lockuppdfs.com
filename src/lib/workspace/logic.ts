@@ -200,6 +200,11 @@ export function pngName(name: string): string {
 
 // ---------------------------------------------------------------- export
 
+/** A zip's file name as a project name: no folder, no ".zip". */
+export function zipTitle(name: string): string {
+	return name.replace(/^.*[\\/]/, '').replace(/\.zip$/i, '').replace(/\s+/g, ' ').trim().slice(0, 120);
+}
+
 /** Strip the extension and characters that are not allowed in file names. */
 export function baseName(name: string): string {
 	const noExt = name.replace(/\.(pdf|png|jpe?g|webp|gif|bmp|heic|heif|avif|tiff?)$/i, '');
@@ -222,9 +227,9 @@ function sanitize(name: string): string {
  * source + -merged, extract -> -pages. `sourceNames` are the sources of the
  * exported pages in page order.
  */
-export function defaultFilename(sourceNames: readonly string[], mode: 'all' | 'extract'): string {
+export function defaultFilename(sourceNames: readonly string[], mode: 'all' | 'extract', title?: string | null): string {
 	const unique = [...new Set(sourceNames)];
-	const first = baseName(unique[0] ?? 'document');
+	const first = baseName(title || (unique[0] ?? 'document'));
 	if (mode === 'extract') return `${first}-pages.pdf`;
 	if (unique.length > 1) return `${first}-merged.pdf`;
 	return `${first}-edited.pdf`;

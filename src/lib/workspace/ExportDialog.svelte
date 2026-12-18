@@ -82,6 +82,8 @@
 		ids: readonly PageId[];
 		/** Open at this option (already switched on by the caller): its switch is scrolled into view and focused. */
 		reveal?: 'watermark' | 'number' | null;
+		/** The project's own name (a zip's), which the default file name starts from. */
+		projectTitle?: string | null;
 		store: DocStore;
 		engine: EngineClient;
 		/** The user saved or shared the file. `kind`: one PDF, a zip of split PDFs, or pictures. */
@@ -89,7 +91,7 @@
 		onclose: () => void;
 	}
 
-	let { open = $bindable(false), mode, ids, reveal = null, store, engine, onsaved, onclose }: Props = $props();
+	let { open = $bindable(false), mode, ids, reveal = null, projectTitle = null, store, engine, onsaved, onclose }: Props = $props();
 
 	type Phase =
 		| { kind: 'form' }
@@ -304,7 +306,7 @@
 			cancelled = false;
 			ocrChoice = null;
 			skipText = false;
-			filename = defaultFilename(plan.names, mode);
+			filename = defaultFilename(plan.names, mode, projectTitle);
 			phase = { kind: 'form' };
 			password = '';
 			confirm = '';

@@ -4,6 +4,7 @@ import {
 	baseName,
 	classifyFile,
 	defaultFilename,
+	zipTitle,
 	dropSlot,
 	formatBytes,
 	indicatorFor,
@@ -183,6 +184,16 @@ describe('file names', () => {
 		expect(baseName('a/b:c?.pdf')).toBe('a b c');
 		expect(baseName('...pdf')).toBe('document');
 	});
+	it('zipTitle and a title as the start of the default file name', () => {
+		expect(zipTitle('Tax papers.zip')).toBe('Tax papers');
+		expect(zipTitle('C:\\scans\\Invoices 2026.ZIP')).toBe('Invoices 2026');
+		expect(zipTitle('a/b/Scans  (1).zip')).toBe('Scans (1)');
+		expect(defaultFilename(['page1.jpg', 'page2.jpg'], 'all', 'Tax papers')).toBe('Tax papers-merged.pdf');
+		expect(defaultFilename(['page1.jpg'], 'all', 'Tax papers')).toBe('Tax papers-edited.pdf');
+		expect(defaultFilename(['page1.jpg'], 'extract', 'Tax papers')).toBe('Tax papers-pages.pdf');
+		expect(defaultFilename(['page1.jpg'], 'all', null)).toBe('page1-edited.pdf');
+	});
+
 	it('defaultFilename', () => {
 		expect(defaultFilename(['contract.pdf'], 'all')).toBe('contract-edited.pdf');
 		expect(defaultFilename(['contract.pdf', 'contract.pdf'], 'all')).toBe('contract-edited.pdf');

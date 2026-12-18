@@ -180,6 +180,7 @@ interface Sig {
 	assets: DocState['assets'];
 	formValues: DocState['formValues'];
 	blackout: DocState['blackout'];
+	title: string | null;
 	dirty: boolean;
 	form: string;
 }
@@ -299,6 +300,7 @@ export function createSession(deps: SessionDeps) {
 			assets: st.assets,
 			formValues: st.formValues,
 			blackout: st.blackout,
+			title,
 			dirty: st.isDirty,
 			form: JSON.stringify(deps.exportForm.get())
 		};
@@ -312,6 +314,7 @@ export function createSession(deps: SessionDeps) {
 			a.assets === b.assets &&
 			a.formValues === b.formValues &&
 			a.blackout === b.blackout &&
+			a.title === b.title &&
 			a.dirty === b.dirty &&
 			a.form === b.form
 		);
@@ -342,9 +345,15 @@ export function createSession(deps: SessionDeps) {
 	}
 
 	let restoring = false;
+	/** The open work's own name (a zip's), when it is not its first file's. Saved in the record. */
+	let title: string | null = null;
 
 	function onStoreChange() {
 		const st = store.state;
+		if (st.pages.length === 0 && title) {
+			title = null;
+			emit();
+		}
 		if (st.pages.length > 0 && emptyTimer) {
 			clearTimeout(emptyTimer);
 			emptyTimer = null;
@@ -584,7 +593,8 @@ export function createSession(deps: SessionDeps) {
 				assetBlobs: assetMap,
 				formValues: st.formValues,
 				exportForm: deps.exportForm.get(),
-				blackout: st.blackout
+				blackout: st.blackout,
+				title
 			});
 			const needs = [...new Set([...blobs.values(), ...assetMap.values()].map((b) => b.hash))];
 			let seen: unknown = undefined;
@@ -683,6 +693,7 @@ export function createSession(deps: SessionDeps) {
 
 	/** Forget which project is open (its data stays as it is). */
 	function releaseCurrent() {
+		title = null;
 		gen++;
 		lock?.release();
 		lock = null;
@@ -984,6 +995,7 @@ export function createSession(deps: SessionDeps) {
 			releaseCurrent();
 			store.restore({ sources, pages, assets, formValues, blackout: rec.blackout ?? [] }, { clean: rec.clean && skipped === 0 });
 			deps.exportForm.set(rec.exportForm);
+			title = rec.title ?? null;
 
 			for (const [sid, k] of restoredKnown) known.set(sid, k);
 			for (const a of rec.assets) assetBlobs.set(a.id, { hash: a.hash, size: a.size, status: 'stored', epoch });
@@ -1146,7 +1158,7 @@ export function createSession(deps: SessionDeps) {
 		const stored = !!current && hasWritten && rows.has(current) && (state === 'saved' || state === 'starting');
 		return {
 			id: current ?? UNSAVED_ID,
-			name: projectName(st.sources),
+			name: projectName(st.sources, title),
 			files: st.sources.filter((s) => s.kind !== 'blank').length,
 			pages: st.pages.length,
 			savedAt: editedAt || now(),
@@ -1195,6 +1207,18 @@ export function createSession(deps: SessionDeps) {
 		},
 		get line(): string {
 			return STATUS_LINE[state];
+		},
+		/** The open work's own name (see SessionRecord.title), or null. */
+		get title(): string | null {
+			return title;
+		},
+		/** Name the open work (null: by its first file again). Saved with it. */
+		setTitle(t: string | null) {
+			const next = t?.trim() || null;
+			if (next === title) return;
+			title = next;
+			emit();
+			schedule();
 		},
 		/** True when this tab saves the open work (or would, once something changes). */
 		get saving(): boolean {

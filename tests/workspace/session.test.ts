@@ -849,6 +849,31 @@ describe('session: several pieces of work, one open', () => {
 		expect(parseRecord(storage.records.get(p)).pages[0].rotation).toBe(90);
 	});
 
+	it('a title (a zip\u2019s name) names the work on Home, survives save and reopen, and goes when the desk empties', async () => {
+		const r = rig();
+		await r.session.init();
+		r.session.noteOpened(source('a', 2), { original: pdfBytes('a'), needsPassword: false });
+		r.store.addSource(source('a', 2));
+		r.session.setTitle('Tax papers');
+		expect(r.session.title).toBe('Tax papers');
+		await settle();
+		const id = r.session.current!;
+		expect(parseRecord(r.storage.records.get(id)).title).toBe('Tax papers');
+		expect(r.session.cards[0].name).toBe('Tax papers');
+		r.session.close();
+		expect(r.session.title).toBeNull();
+		expect(r.session.cards[0].name).toBe('Tax papers');
+		expect((await r.session.open(id, async () => null)).ok).toBe(true);
+		expect(r.session.title).toBe('Tax papers');
+		// Work without a title is named by its first file again.
+		r.session.close();
+		r.store.addSource(source('z', 1));
+		await settle();
+		expect(r.session.title).toBeNull();
+		expect(r.session.cards[0].name).toBe('z.pdf');
+		expect(parseRecord(r.storage.records.get(r.session.current!)).title).toBeUndefined();
+	});
+
 	it('the single saved work of the version before becomes the first card, unchanged', async () => {
 		const r = rig();
 		await r.session.init();

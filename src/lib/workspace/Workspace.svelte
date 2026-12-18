@@ -113,6 +113,7 @@
 		store,
 		engine,
 		onOpened: (source, info) => session.noteOpened(source, info),
+		onTitle: (t) => session.setTitle(t),
 		askPassword,
 		notify: (m) => toasts.show({ message: m.message, tone: m.tone }),
 		onFirstPages: async (ids) => {
@@ -1184,6 +1185,7 @@
 	mode={exportMode}
 	ids={exportIds}
 	reveal={exportReveal}
+	projectTitle={saved.title}
 	{store}
 	{engine}
 	onclose={() => undefined}

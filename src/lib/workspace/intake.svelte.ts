@@ -8,7 +8,7 @@ import type { PageId, Source } from '../core/types';
 import type { DocStore } from '../doc/store';
 import type { EngineClient } from '../engine/client';
 import { EngineError } from '../engine/errors';
-import { classifyFile, looksLikeZipName, pngName } from './logic';
+import { classifyFile, looksLikeZipName, pngName, zipTitle } from './logic';
 import type { ZipExpansion } from './zip-import';
 
 export interface IntakeJob {
@@ -39,6 +39,8 @@ export interface IntakeDeps {
 	 * itself is never passed on).
 	 */
 	onOpened?: (source: Source, info: { original: Uint8Array; needsPassword: boolean }) => void;
+	/** A zip alone was opened onto an empty desk: the project's name (the zip's, without ".zip"). */
+	onTitle?: (title: string) => void;
 }
 
 /** How a batch came in. `origin` is set on every source it adds (Source.origin). */
@@ -186,11 +188,16 @@ export function createIntake(deps: IntakeDeps) {
 		const anchorAt = anchor ? pages.findIndex((p) => p.id === anchor) + 1 : 0;
 		const anchored = anchorAt > 0;
 		const insertedAt = anchored ? anchorAt : pages.length;
+		const emptyDesk = store.state.pages.length === 0;
 		const label = opened.length === 1 ? `Add ${opened[0].source.name}` : `Add ${opened.length} files`;
 		const added: PageId[] = [];
 		store.transaction(label, () => {
 			for (const { source } of opened) added.push(...store.addSource(source, insertedAt + added.length));
 		});
+		if (emptyDesk && origins.length === 1 && items.every((it) => it.zip === origins[0]) && origins[0].opened > 0) {
+			const t = zipTitle(origins[0].name);
+			if (t) deps.onTitle?.(t);
+		}
 		for (const { source, name } of opened) {
 			for (const note of source.notes) deps.notify({ message: `${name}: ${note}` });
 		}

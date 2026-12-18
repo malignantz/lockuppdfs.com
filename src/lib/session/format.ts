@@ -85,6 +85,13 @@ export interface SessionRecord {
 	exportForm: SavedExportForm;
 	/** Words marked for blackout (DocState.blackout); absent when none. */
 	blackout?: string[];
+	/**
+	 * Added 2026-12-18 (zip import): the project's name when it is not its first file's
+	 * (a zip opened onto an empty desk names the project after the zip, without ".zip").
+	 * Home's card and the export's default file name use it. Absent: `projectName`. No
+	 * schema bump: an older build ignores the key and names the project after its first file.
+	 */
+	title?: string;
 }
 
 export interface SessionSummary {
@@ -152,6 +159,7 @@ export interface RecordInput {
 	formValues: FormValues;
 	exportForm: SavedExportForm;
 	blackout?: readonly string[];
+	title?: string | null;
 }
 
 /** Build the record to store. Copies only known keys; never a password. */
@@ -205,6 +213,7 @@ export function buildRecord(input: RecordInput): SessionRecord {
 		exportForm: cleanExportForm(input.exportForm)
 	};
 	if (input.blackout?.length) rec.blackout = [...input.blackout];
+	if (input.title) rec.title = input.title;
 	return rec;
 }
 
@@ -448,6 +457,11 @@ export function parseRecord(raw: unknown): SessionRecord {
 		if (!Array.isArray(v.blackout) || v.blackout.length > 50 || !v.blackout.every((t) => str(t) && t.trim() !== '' && t.length <= 200)) fail('bad blackout words');
 		blackout = [...(v.blackout as string[])];
 	}
+	let title: string | undefined;
+	if (v.title !== undefined) {
+		if (!str(v.title) || v.title.length > 200) fail('bad title');
+		if (v.title.trim()) title = v.title;
+	}
 	const rec: SessionRecord = {
 		schema: SCHEMA,
 		writer: v.writer,
@@ -462,6 +476,7 @@ export function parseRecord(raw: unknown): SessionRecord {
 		exportForm
 	};
 	if (blackout?.length) rec.blackout = blackout;
+	if (title) rec.title = title;
 	return rec;
 }
 
@@ -481,8 +496,9 @@ export interface ProjectSummary extends SessionSummary {
 	bytes: number;
 }
 
-/** A project's name: its first opened file's name. */
-export function projectName(sources: readonly { name: string; kind: string }[]): string {
+/** A project's name: its title when it has one (a zip's name), else its first opened file's name. */
+export function projectName(sources: readonly { name: string; kind: string }[], title?: string | null): string {
+	if (title) return title;
 	return sources.find((s) => s.kind !== 'blank')?.name ?? 'Blank pages';
 }
 
@@ -491,7 +507,7 @@ export function summarizeProject(rec: SessionRecord): ProjectSummary {
 	for (const x of [...rec.sources, ...rec.assets]) sizes.set(x.hash, x.size);
 	return {
 		...summarize(rec),
-		name: projectName(rec.sources),
+		name: projectName(rec.sources, rec.title),
 		needsPassword: rec.sources.some((s) => s.needsPassword),
 		bytes: [...sizes.values()].reduce((a, b) => a + b, 0)
 	};
