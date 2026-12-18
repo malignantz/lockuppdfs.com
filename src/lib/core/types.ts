@@ -449,6 +449,14 @@ export interface VerifyCheck {
 		| 'blackout';
 	ok: boolean;
 	detail: string;
+	/**
+	 * Added 2026-12-18, 'text-layer' only: how long this export's reading took, for the done
+	 * screen. `ms` is wall time from the first page's start to the last page's end (rendering,
+	 * orientation and reading; not the layer or the read-back check). `pages` counts the pages
+	 * the reader worked on in this export, including those the gate then declined; pages whose
+	 * reading was given (ExportOptions.ocrKnown) are not counted. Absent when nothing was read.
+	 */
+	ocrTiming?: { ms: number; pages: number };
 }
 
 export interface ExportResult {

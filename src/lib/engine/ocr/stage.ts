@@ -21,6 +21,7 @@
  */
 
 import type * as MU from 'mupdf';
+import { readSpeedDetail } from '../../core/read-time';
 import type { ExportControl, OcrReport, PageRef, Rotation, Source, VerifyCheck } from '../../core/types';
 import type { EngineDeps } from '../deps';
 import { EngineError } from '../errors';
@@ -129,6 +130,8 @@ export interface ScanReading {
 	outcomes: Map<string, PageOutcome>;
 	/** Keys this export read itself (not given as known). */
 	read: string[];
+	/** Wall time of the reading (render, orientation, reader) of the pages in `read`, in ms; 0 when none were read. */
+	readMs?: number;
 }
 
 /** Thrown in a slot that stops because another one failed. */
@@ -345,8 +348,10 @@ export async function readScans(deps: EngineDeps, pages: PageRef[], byId: Map<st
 		drop(reader);
 	};
 
+	let readMs: number | undefined;
 	try {
 		const n = Math.max(1, Math.min(backend.slots, total));
+		const startedAt = now();
 		const settled = await Promise.allSettled(
 			Array.from({ length: n }, () =>
 				slot().catch((e) => {
@@ -356,6 +361,7 @@ export async function readScans(deps: EngineDeps, pages: PageRef[], byId: Map<st
 				})
 			)
 		);
+		readMs = now() - startedAt;
 		throwIfCancelled(control);
 		const failure = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected' && !(r.reason instanceof Halt));
 		if (failure) throw failure.reason;
@@ -365,7 +371,7 @@ export async function readScans(deps: EngineDeps, pages: PageRef[], byId: Map<st
 		for (const d of docs.values()) d.destroy();
 		m.emptyStore();
 	}
-	return { eligible, tried, cap, outcomes, read: [...jobs.keys()] };
+	return { eligible, tried, cap, outcomes, read: [...jobs.keys()], readMs: readMs ?? 0 };
 }
 
 /**
@@ -600,15 +606,25 @@ async function readBack(lib: PdfjsLib, bytes: Uint8Array, written: Map<number, W
 }
 
 /** The final file's check: every layered page reads back with its words in PDF.js. */
-export async function verifyTextLayer(lib: PdfjsLib, bytes: Uint8Array, written: Map<number, WrittenWord[]>, password: string | undefined): Promise<VerifyCheck> {
+export async function verifyTextLayer(
+	lib: PdfjsLib,
+	bytes: Uint8Array,
+	written: Map<number, WrittenWord[]>,
+	password: string | undefined,
+	/** How long this export's reading took (ScanReading.readMs and its pages read); said in the detail. */
+	timing?: { ms: number; pages: number }
+): Promise<VerifyCheck> {
 	const missing = await readBack(lib, bytes, written, password);
 	const bad = [...missing].filter(([, n]) => n > 0).map(([p]) => p + 1);
 	const words = [...written.values()].reduce((s, w) => s + w.length, 0);
+	const ok = bad.length === 0;
+	const t = timing && timing.pages > 0 && timing.ms >= 0 ? timing : undefined;
 	return {
 		name: 'text-layer',
-		ok: bad.length === 0,
-		detail: bad.length === 0
-			? `PDF.js reads the ${words} words written on ${written.size} page${written.size === 1 ? '' : 's'}.`
-			: `Words written on page${bad.length === 1 ? '' : 's'} ${bad.slice(0, 5).join(', ')} do not read back.`
+		ok,
+		detail: ok
+			? `PDF.js reads the ${words} words written on ${written.size} page${written.size === 1 ? '' : 's'}.${t ? ` ${readSpeedDetail(t.ms, t.pages)}` : ''}`
+			: `Words written on page${bad.length === 1 ? '' : 's'} ${bad.slice(0, 5).join(', ')} do not read back.`,
+		...(t ? { ocrTiming: t } : {})
 	};
 }

@@ -142,7 +142,7 @@ describe('Make scanned pages searchable: dialog words', () => {
 		expect(photoCount(refs, sources)).toBe(1);
 		expect(isPhotoSource(src('p', 'image'))).toBe(true);
 		expect(isPhotoSource(src('a'))).toBe(false);
-		// Phone: 10 pages, "Read all" up to 60, five times the desktop time.
+		// Phone: 10 pages, "Read all" up to 60, one and a half times the desktop time.
 		expect(ocrPageLimit(false, true)).toBe(10);
 		expect(ocrPageLimit(true, true)).toBe(60);
 		expect(offerReadAll(10, true)).toBe(false);
@@ -150,7 +150,7 @@ describe('Make scanned pages searchable: dialog words', () => {
 		expect(ocrCapNotice(12, false, true)).toBe('This file has 12 scanned pages. The first 10 will be made searchable.');
 		expect(readAllLabel(100, true)).toBe('Read the first 60 pages');
 		expect(ocrSeconds(5, 8, true)).toBeCloseTo(ocrSeconds(5, 8) * PHONE_SLOWDOWN);
-		expect(ocrPhoneHint(5, 8)).toContain('Takes about 2 minutes on this phone.');
+		expect(ocrPhoneHint(5, 8)).toContain('Takes less than a minute on this phone.');
 		expect(ocrKeepOpen({ stage: 'ocr', done: 0, total: 2 } as ExportProgress, true)).toBe(true);
 		expect(ocrKeepOpen({ stage: 'ocr', done: 0, total: 2 } as ExportProgress)).toBe(false);
 	});

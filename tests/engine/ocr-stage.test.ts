@@ -357,5 +357,10 @@ describe('OCR stage', () => {
 		expect(check).toMatchObject({ name: 'text-layer', ok: true });
 		const bad = await verifyTextLayer(lib, bytes, new Map([[0, [{ text: 'thank', line: 0, quad: [] }]]]), undefined);
 		expect(bad).toMatchObject({ name: 'text-layer', ok: false });
+		// The reading time rides along as data and in the detail, for a check that passed.
+		const timed = await verifyTextLayer(lib, bytes, new Map([[6, [{ text: 'thank', line: 0, quad: [] }]]]), undefined, { ms: 28_000, pages: 5 });
+		expect(timed.ocrTiming).toEqual({ ms: 28_000, pages: 5 });
+		expect(timed.detail).toBe('PDF.js reads the 1 words written on 1 page. Read 5 pages in 28 s (about 6 s a page).');
+		expect(check.ocrTiming).toBeUndefined();
 	});
 });
