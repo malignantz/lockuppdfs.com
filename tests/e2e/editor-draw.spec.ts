@@ -698,7 +698,7 @@ test.describe('phone tool bar', () => {
 			await expect(menu).toBeVisible();
 			await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
 			const items = menu.getByRole('menuitemradio');
-			expect(await items.evaluateAll((els) => els.map((e) => e.textContent!.trim()))).toEqual(['Initials', 'Date', 'Check', 'Dot', 'Redact', 'Crop', 'Select text']);
+			expect(await items.evaluateAll((els) => els.map((e) => e.textContent!.trim()))).toEqual(['Initials', 'Date', 'Check', 'Dot', 'Redact', 'Crop', 'Watermark', 'Select text']);
 			const mb = (await menu.boundingBox())!;
 			const barBox = (await bar.boundingBox())!;
 			expect(mb.x).toBeGreaterThanOrEqual(0);
