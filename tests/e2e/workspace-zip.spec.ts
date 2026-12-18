@@ -61,3 +61,17 @@ test('a damaged zip says so once and adds nothing', async ({ page }) => {
 	await expect(page.getByText('Could not open broken.zip. It looks damaged or is not a zip file. Nothing was added.')).toBeVisible({ timeout: 30_000 });
 	await expect(page.getByRole('option')).toHaveCount(0);
 });
+
+test('zips from other producers: Deflate64, ZIP64, Windows names; an unreadable method is named', async ({ page }) => {
+	test.setTimeout(120_000);
+	await page.goto('/');
+	const fixture = (n: string) => ({ name: n, mimeType: 'application/zip', buffer: readFileSync(new URL(`../corpus/zips/files/${n}`, import.meta.url)) });
+	await page
+		.locator('input[type=file]')
+		.first()
+		.setInputFiles([fixture('7z-deflate64-mixed.zip'), fixture('archiver-zip64.zip'), fixture('win-cp437.zip'), fixture('7z-bzip2.zip')]);
+	await expect(page.getByText('Skipped invoice.pdf: it uses bzip2 compression, which can’t be read here yet.')).toBeVisible({ timeout: 60_000 });
+	await expect
+		.poll(() => sources(page), { timeout: 60_000 })
+		.toEqual(['scan.pdf', 'statement.pdf', 'invoice.pdf', 'statement.pdf', 'Rechnung März invoice.pdf', 'Reçu statement.pdf']);
+});

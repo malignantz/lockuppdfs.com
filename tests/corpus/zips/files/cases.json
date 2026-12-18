@@ -1,0 +1,354 @@
+{
+ "7z-aes": {
+  "expect": "encrypted",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "7-Zip AES-256"
+ },
+ "7z-bzip2": {
+  "expect": "skip:bzip2",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "7-Zip bzip2"
+ },
+ "7z-deflate": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "7-Zip deflate"
+ },
+ "7z-deflate-ultra": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "7-Zip deflate -mx9"
+ },
+ "7z-deflate64": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "7-Zip Deflate64"
+ },
+ "7z-deflate64-mixed": {
+  "expect": "ok",
+  "files": [
+   "scan.pdf",
+   "statement.pdf"
+  ],
+  "producer": "7-Zip Deflate64: one stored, one Deflate64 with far matches"
+ },
+ "7z-lzma": {
+  "expect": "skip:lzma",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "7-Zip LZMA"
+ },
+ "7z-stored": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "7-Zip store"
+ },
+ "7z-utf8": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "7-Zip UTF-8 names"
+ },
+ "7z-zipcrypto": {
+  "expect": "encrypted",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "7-Zip ZipCrypto"
+ },
+ "archiver": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "node archiver 7 {\"highWaterMark\":1048576,\"statConcurrency\":4,\"comment\":\"\",\"forceUTC\":false,\"namePrependSlash\":false,\"store\":false,\"zlib\":{\"level\":1},\"forceZip64\":false,\"forceLocalTime\":false}"
+ },
+ "archiver-stored": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "node archiver 7 {\"store\":true,\"highWaterMark\":1048576,\"statConcurrency\":4,\"comment\":\"\",\"forceUTC\":false,\"namePrependSlash\":false,\"zlib\":{\"level\":1},\"forceZip64\":false,\"forceLocalTime\":false}"
+ },
+ "archiver-zip64": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "node archiver 7 {\"forceZip64\":true,\"highWaterMark\":1048576,\"statConcurrency\":4,\"comment\":\"\",\"forceUTC\":false,\"namePrependSlash\":false,\"store\":false,\"zlib\":{\"level\":1},\"forceLocalTime\":false}"
+ },
+ "fflate-stream": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "fflate Zip streaming (fflate-stream)"
+ },
+ "fflate-stream-stored": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "fflate Zip streaming (fflate-stream-stored)"
+ },
+ "infozip": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "Info-ZIP zip 3.0"
+ },
+ "infozip-fd": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "Info-ZIP zip -fd (data descriptors)"
+ },
+ "infozip-fz": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "Info-ZIP zip -fz (ZIP64 everywhere)"
+ },
+ "infozip-stdout": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "Info-ZIP zip - files > out (streamed)"
+ },
+ "infozip-stored-fd": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "Info-ZIP zip -0 -fd (stored + data descriptors)"
+ },
+ "infozip-zipcrypto": {
+  "expect": "encrypted",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "Info-ZIP zip -P (ZipCrypto)"
+ },
+ "jar": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "jar --create --no-manifest"
+ },
+ "java-deflate": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "Java ZipOutputStream (deflate)"
+ },
+ "java-stored": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "Java ZipOutputStream (stored)"
+ },
+ "mac-archive-utility": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "macOS-like: folder entry, __MACOSX, data descriptors"
+ },
+ "py-backslash": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "Windows-style backslash paths"
+ },
+ "py-bzip2": {
+  "expect": "skip:bzip2",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "python zipfile"
+ },
+ "py-comment": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": ""
+ },
+ "py-deflate": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "python zipfile"
+ },
+ "py-duplicate-names": {
+  "expect": "ok",
+  "files": [
+   "document.pdf",
+   "document (2).pdf"
+  ],
+  "producer": "two entries with one name"
+ },
+ "py-lzma": {
+  "expect": "skip:lzma",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "python zipfile"
+ },
+ "py-ntfs-extra": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "python zipfile with NTFS + Unix extra fields"
+ },
+ "py-stored": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "python zipfile"
+ },
+ "py-stream": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "python zipfile to a pipe (data descriptors with signature)"
+ },
+ "py-stream-stored": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "python zipfile stored to a pipe"
+ },
+ "py-stream-zip64": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "python zipfile to a pipe, force_zip64 (64-bit data descriptors)"
+ },
+ "py-utf8": {
+  "expect": "ok",
+  "files": [
+   "Factura año 2026 – invoice.pdf",
+   "Factura año 2026 – statement.pdf"
+  ],
+  "producer": "python zipfile, UTF-8 names (flag 11)"
+ },
+ "py-zip64": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "python zipfile force_zip64 (ZIP64 extra in local headers only)"
+ },
+ "sfx-adjusted": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "stub prepended, zip -A adjusted offsets"
+ },
+ "sfx-unadjusted": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "4 KB stub prepended, offsets not adjusted"
+ },
+ "win-cp437": {
+  "expect": "ok",
+  "files": [
+   "Rechnung März invoice.pdf",
+   "Reçu statement.pdf"
+  ],
+  "producer": "Windows Explorer style: CP437 names, no UTF-8 flag"
+ },
+ "yazl": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "node yazl 3 yazl"
+ },
+ "yazl-stream": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "node yazl 3 yazl-stream"
+ },
+ "yazl-zip64": {
+  "expect": "ok",
+  "files": [
+   "invoice.pdf",
+   "statement.pdf"
+  ],
+  "producer": "node yazl 3 yazl-zip64"
+ }
+}
