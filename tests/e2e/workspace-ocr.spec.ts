@@ -100,15 +100,16 @@ test('desktop: scanned pages become searchable; unreadable ones stay exactly as 
 	expect(ocrFiles.filter((p) => /tesseract-core-[\w-]*lstm\.wasm-/.test(p)).length).toBeGreaterThan(0);
 });
 
-test('phone: the option is not offered', async ({ page }, info) => {
+test('phone: the option is offered for a scanned PDF, off by default, with the time it takes on a phone', async ({ page }, info) => {
 	test.skip(info.project.name !== 'phone', 'phone only');
 	test.setTimeout(60_000);
 	const dialog = await openExport(page);
-	await expect(dialog.getByRole('switch', { name: 'Add a password' })).toBeVisible();
-	// Give the engine time to answer, had it been asked.
-	await page.waitForTimeout(1500);
-	await expect(dialog.getByRole('switch', { name: OPTION })).toHaveCount(0);
-	await expect(dialog.getByText(/scanned pages/)).toHaveCount(0);
+	await openMore(dialog);
+	const option = dialog.getByRole('switch', { name: OPTION });
+	await expect(option).toBeVisible({ timeout: 30_000 });
+	// A scanned PDF stays off until chosen (only photos turn it on).
+	await expect(option).not.toBeChecked();
+	await expect(dialog.getByText(/Takes (about a minute|about \d+ minutes?|less than a minute) on this phone\. Keep this tab open while it reads\./)).toBeVisible();
 });
 
 test('desktop: a file without scanned pages does not show the option', async ({ page }, info) => {

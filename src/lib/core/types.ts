@@ -18,6 +18,11 @@ export interface PageSize {
  * An opened input. `bytes` is always a normalized, unencrypted PDF: images and
  * blank pages are converted to one-page PDFs on intake, encrypted files are
  * decrypted with the password the user typed, damaged files are repaired or rejected.
+ *
+ * `kind: 'image'` (Engine.openImage) is a photo of a document: its one page is one picture, so
+ * "Make scanned pages searchable" reads it on the same terms as a scanned PDF page (300 ppi
+ * floor, gate) and the option is on by default for it (workspace/ocr-option.ts isPhotoSource).
+ * A producer of photo pages (the phone scanner) only has to open its JPEG with openImage.
  */
 export interface Source {
 	id: SourceId;

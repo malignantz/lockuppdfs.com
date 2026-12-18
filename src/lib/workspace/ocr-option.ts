@@ -10,14 +10,23 @@ import { plural } from './logic';
 export const OCR_PAGE_CAP = 20;
 /** Most pages one export reads with "Read all" on (the engine's OCR_MAX; checked by a test). */
 export const OCR_PAGE_MAX = 300;
+/**
+ * The same two limits on a phone or tablet (touch), where a page takes about five times as
+ * long (PHONE_SLOWDOWN; measured 2026-12-18, "OCR of photos" in the plan): 10 pages
+ * unless "Read all", which stops at 60 (about 15 minutes with two readers).
+ */
+export const OCR_PHONE_CAP = 10;
+export const OCR_PHONE_MAX = 60;
 
 export const OCR_LABEL = 'Make scanned pages searchable';
 export const OCR_HINT = 'Reads typed English on scanned pages so you can search and copy the text. The pages look the same.';
 
 /**
- * Desktop only: a mouse or trackpad as the main pointer, with hover. Phones and tablets
- * used by touch report a coarse pointer and no hover, so they never see the option
- * (OCR there would take minutes; measured as a CPU-limited proxy only).
+ * A mouse or trackpad as the main pointer, with hover. Phones and tablets used by touch
+ * report a coarse pointer and no hover. Since 2026-12-18 both are offered the export
+ * option (a phone with the lower limits and an honest time); only the editor's background
+ * reader (scan-reader, Find on scans) stays desktop-only, so a phone never reads in the
+ * background (battery, memory).
  */
 export function isDesktop(): boolean {
 	if (typeof matchMedia !== 'function') return false;
@@ -30,7 +39,7 @@ const asked = new Map<SourceId, Promise<number[]>>();
 export function scannedPagesOf(engine: Pick<Engine, 'scannedPages'>, source: Source): Promise<number[]> {
 	let p = asked.get(source.id);
 	if (!p) {
-		p = source.kind === 'pdf' ? engine.scannedPages(source).catch(() => []) : Promise.resolve([]);
+		p = source.kind !== 'blank' ? engine.scannedPages(source).catch(() => []) : Promise.resolve([]);
 		asked.set(source.id, p);
 	}
 	return p;
@@ -47,7 +56,7 @@ export async function scannedRefs(engine: Pick<Engine, 'scannedPages'>, pages: r
 	const sets = new Map<SourceId, Set<number>>();
 	for (const id of new Set(pages.map((p) => p.sourceId))) {
 		const s = byId.get(id);
-		if (s?.kind === 'pdf') sets.set(id, new Set(await scannedPagesOf(engine, s)));
+		if (s && s.kind !== 'blank') sets.set(id, new Set(await scannedPagesOf(engine, s)));
 	}
 	return pages.filter((p) => !p.stamps.some((s) => s.kind === 'redact') && sets.get(p.sourceId)?.has(p.pageIndex));
 }
@@ -62,25 +71,44 @@ export function pagesToRead(refs: readonly Pick<PageRef, 'sourceId' | 'pageIndex
 	return left.size;
 }
 
-/** The pages an export reads (ExportOptions.ocrPages): the first 20, or with "Read all" up to the ceiling. */
-export function ocrPageLimit(all: boolean): number {
+/**
+ * A source that came from a picture (Add pictures, or the phone scanner through
+ * Engine.openImage: `kind: 'image'`). Its pages are photos of documents: the searchable
+ * text option is ON for them unless the person turned it off (a scanned PDF's is off).
+ * This is the whole "mark my pages as photo documents" contract: open the picture with
+ * engine.openImage and the pages are read by default.
+ */
+export function isPhotoSource(source: Pick<Source, 'kind'> | undefined): boolean {
+	return source?.kind === 'image';
+}
+
+/** How many of `refs` (scannedRefs) are pages of a photo source. */
+export function photoCount(refs: readonly Pick<PageRef, 'sourceId'>[], sources: readonly Pick<Source, 'id' | 'kind'>[]): number {
+	const photo = new Set(sources.filter((s) => isPhotoSource(s)).map((s) => s.id));
+	return refs.filter((r) => photo.has(r.sourceId)).length;
+}
+
+/** The pages an export reads (ExportOptions.ocrPages): the first 20 (phone 10), or with "Read all" up to the ceiling (phone 60). */
+export function ocrPageLimit(all: boolean, phone = false): number {
+	if (phone) return all ? OCR_PHONE_MAX : OCR_PHONE_CAP;
 	return all ? OCR_PAGE_MAX : OCR_PAGE_CAP;
 }
 
 /** Said before export when there are more scanned pages than this export reads. */
-export function ocrCapNotice(scanned: number, all = false): string | null {
-	const cap = ocrPageLimit(all);
+export function ocrCapNotice(scanned: number, all = false, phone = false): string | null {
+	const cap = ocrPageLimit(all, phone);
 	return scanned > cap ? `This file has ${scanned} scanned pages. The first ${cap} will be made searchable.` : null;
 }
 
-/** "Read all 34 pages" is offered when there are more scanned pages than the first 20. */
-export function offerReadAll(scanned: number): boolean {
-	return scanned > OCR_PAGE_CAP;
+/** "Read all 34 pages" is offered when there are more scanned pages than the first 20 (phone 10). */
+export function offerReadAll(scanned: number, phone = false): boolean {
+	return scanned > ocrPageLimit(false, phone);
 }
 
 /** Its label: "Read all 34 pages", or past the ceiling "Read the first 300 pages". */
-export function readAllLabel(scanned: number): string {
-	return scanned > OCR_PAGE_MAX ? `Read the first ${OCR_PAGE_MAX} pages` : `Read all ${scanned} pages`;
+export function readAllLabel(scanned: number, phone = false): string {
+	const max = ocrPageLimit(true, phone);
+	return scanned > max ? `Read the first ${max} pages` : `Read all ${scanned} pages`;
 }
 
 /**
@@ -100,9 +128,16 @@ export function ocrSlots(cores: number): number {
 const READ_S = 7;
 const REST_S = 0.6;
 
+/**
+ * A phone or tablet is about five times slower than the desktop of the measurement: 7.3 s
+ * of processor time a page here, and 4x to 6x for a mid-range Android (2026-12-18, the
+ * plan's "OCR of photos"); the estimate uses the middle.
+ */
+export const PHONE_SLOWDOWN = 5;
+
 /** About how long reading `pages` scanned pages takes, in seconds. */
-export function ocrSeconds(pages: number, cores: number): number {
-	return pages * (READ_S / ocrSlots(cores) + REST_S);
+export function ocrSeconds(pages: number, cores: number, phone = false): number {
+	return pages * (READ_S / ocrSlots(cores) + REST_S) * (phone ? PHONE_SLOWDOWN : 1);
 }
 
 /** "about 3 minutes" (coarse: whole minutes, fives past 10 minutes, then quarter hours past an hour). */
@@ -120,15 +155,30 @@ export function aboutTime(seconds: number): string {
  * The hint under "Read all": its time, honestly, and that the tab has to stay open.
  * `toRead`: the pages still to read (pagesToRead with the ceiling: pages read before are not counted).
  */
-export function readAllHint(toRead: number, cores: number): string {
+export function readAllHint(toRead: number, cores: number, phone = false): string {
 	if (toRead <= 0) return 'Read before on this device: no wait.';
-	const t = aboutTime(ocrSeconds(Math.min(toRead, OCR_PAGE_MAX), cores));
-	return `Takes ${t}. Keep this tab open while it reads.`;
+	const t = aboutTime(ocrSeconds(Math.min(toRead, ocrPageLimit(true, phone)), cores, phone));
+	return `Takes ${t}${phone ? ' on this phone' : ''}. Keep this tab open while it reads.`;
 }
 
-/** "Keep this tab open" while a long reading runs (more pages than the first 20). */
-export function ocrKeepOpen(p: ExportProgress | null): boolean {
-	return !!p && p.stage === 'ocr' && p.total > OCR_PAGE_CAP && p.done < p.total;
+/**
+ * The hint under the option itself on a phone, where reading takes minutes: how long, and
+ * that the export can be finished without the text. `toRead`: pages this export still reads
+ * (pagesToRead with the cap). Desktops keep OCR_HINT.
+ */
+export function ocrPhoneHint(toRead: number, cores: number): string {
+	if (toRead <= 0) return `${OCR_HINT} Read before on this device: no wait.`;
+	return `${OCR_HINT} Takes ${aboutTime(ocrSeconds(toRead, cores, true))} on this phone. Keep this tab open while it reads.`;
+}
+
+/** "Keep this tab open" while a long reading runs (more pages than the first 20; on a phone any reading of two or more pages). */
+export function ocrKeepOpen(p: ExportProgress | null, phone = false): boolean {
+	return !!p && p.stage === 'ocr' && p.total > (phone ? 1 : OCR_PAGE_CAP) && p.done < p.total;
+}
+
+/** True while the text is being read: the dialog then offers "Export without text". */
+export function ocrReading(p: ExportProgress | null): boolean {
+	return !!p && (p.stage === 'ocr' || p.stage === 'ocr-load') && !(p.stage === 'ocr' && p.done >= p.total);
 }
 
 export function ocrProgressText(p: ExportProgress | null): string | null {

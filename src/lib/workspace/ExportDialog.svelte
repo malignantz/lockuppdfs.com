@@ -17,7 +17,7 @@
 	import WatermarkPreview from './WatermarkPreview.svelte';
 	import BlackoutTerms from './BlackoutTerms.svelte';
 	import { exportForm } from './export-form.svelte';
-	import { OCR_HINT, OCR_LABEL, OCR_PAGE_CAP, OCR_PAGE_MAX, isDesktop, ocrCapNotice, ocrKeepOpen, ocrSummary, offerReadAll, pagesToRead, readAllHint, readAllLabel, scannedRefs } from './ocr-option';
+	import { OCR_HINT, OCR_LABEL, OCR_PAGE_CAP, isDesktop, ocrCapNotice, ocrKeepOpen, ocrPageLimit, ocrPhoneHint, ocrReading, ocrSummary, offerReadAll, pagesToRead, photoCount, readAllHint, readAllLabel, scannedRefs } from './ocr-option';
 	import { ocrCache } from './ocr-cache';
 	import { scanReader } from '../editor/scan-reader.svelte';
 	import { BILEVEL_HINT, BILEVEL_LABEL, bilevelCandidates, bilevelSummary, firstPreview, type PreviewImages } from './bilevel-option';
@@ -163,11 +163,17 @@
 	// They are counted shortly after the pages change, so they are usually known before the
 	// dialog opens; an open dialog shows its form only once they are known (or after
 	// FORM_WAIT), so no row appears between controls the person is already reaching for.
-	const desktop = isDesktop();
+	// A phone reads too (2026-12-18), with its own limits and an honest time (ocr-option.ts).
+	const phone = !isDesktop();
 	// For the "Read all" time estimate: readers run as the engine picks them (ocr/stage.ts readerSlots).
 	const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2;
 	const FORM_WAIT = 2000;
 	let scanned = $state(0);
+	// Of those, the pages that came from pictures (photos of documents): the option is on for them unless turned off.
+	let photos = $state(0);
+	// The person's own choice for this opening of the dialog (null: not touched, so photos turn it on).
+	let ocrChoice = $state<boolean | null>(null);
+	const ocrOn = $derived(ocrChoice ?? (photos > 0 || f.ocr));
 	// The scanned pages in order, and those read before (the OCR cache): "Read all" counts only the rest.
 	let scannedList = $state.raw<PageRef[]>([]);
 	let keptScans = $state.raw<ReadonlySet<string>>(new Set());
@@ -219,13 +225,14 @@
 			if (started) return;
 			started = true;
 			Promise.all([
-				desktop ? scannedRefs(engine, pages, sources) : [],
+				scannedRefs(engine, pages, sources),
 				countOversized(engine, pages, sources),
 				bilevelCandidates(engine, pages, sources)
 			]).then(([s, o, refs]) => {
 				if (seq !== countSeq) return;
 				scannedList = s;
 				scanned = s.length;
+				photos = photoCount(s, sources);
 				findKept();
 				oversized = o;
 				bilevelRefs = refs;
@@ -273,12 +280,30 @@
 	});
 	let abort = $state<AbortController | null>(null);
 	let cancelled = $state(false);
+	// "Export without text" while the text is being read: stop reading, then export again with the option off.
+	let skipText = false;
+	function exportWithoutText() {
+		skipText = true;
+		abort?.abort();
+	}
+	/** After a stop: with "Export without text" pressed, run again with the option off. */
+	function afterStop(): boolean {
+		if (!skipText) return false;
+		skipText = false;
+		cancelled = false;
+		ocrChoice = false;
+		f.ocr = false;
+		setTimeout(() => void run(), 0);
+		return true;
+	}
 
 	// Fresh defaults every time the dialog opens.
 	let wasOpen = false;
 	$effect(() => {
 		if (open && !wasOpen) {
 			cancelled = false;
+			ocrChoice = null;
+			skipText = false;
 			filename = defaultFilename(plan.names, mode);
 			phase = { kind: 'form' };
 			password = '';
@@ -488,7 +513,7 @@
 
 	const MORE_KEY = 'pdf-workspace.export-more';
 	let moreOpen = $state(false);
-	const moreOn = $derived(moreOptionsOn(f, { pictures, canSplit, redacting, scanned, bilevel: bilevelCount }));
+	const moreOn = $derived(moreOptionsOn({ ...f, ocr: ocrOn }, { pictures, canSplit, redacting, scanned, bilevel: bilevelCount }));
 	const moreProblem = $derived(!!(numProblem || wmProblem || fitError || splitProblem));
 
 	function readMore(): boolean {
@@ -534,8 +559,8 @@
 		const name = mkPictures || mkSplit ? `${nameBase(filename)}.${targetExt}` : normalizeFilename(filename);
 		filename = name;
 		const built = buildExportOptions(
-			{ ...f, filename: name, password: usePassword && !mkPictures ? password : undefined },
-			{ pageCount: plan.count, redactions: plan.redactions, hasForm: plan.hasForm, blanks: plan.blanks, scanned, bilevel: bilevelCount }
+			{ ...f, ocr: ocrOn, filename: name, password: usePassword && !mkPictures ? password : undefined },
+			{ pageCount: plan.count, redactions: plan.redactions, hasForm: plan.hasForm, blanks: plan.blanks, scanned, bilevel: bilevelCount, phone }
 		);
 		if (!built.ok) return;
 		// Words marked for blackout from Find: the engine checks the finished file for them.
@@ -578,7 +603,7 @@
 		// The background reading of scans waits while the export runs.
 		scanReader().hold('export', true);
 		// A long reading ("Read all"): keep the screen awake while it runs (no network; ignored where unsupported).
-		const awake = options.ocr && (options.ocrPages ?? 0) > OCR_PAGE_CAP ? stayAwake() : null;
+		const awake = options.ocr && (phone || (options.ocrPages ?? 0) > OCR_PAGE_CAP) ? stayAwake() : null;
 		try {
 			const s = store.state;
 			const sources = [...s.sources];
@@ -686,6 +711,7 @@
 				// Finished as Cancel was pressed: the user asked for nothing, so nothing is offered.
 				phase = { kind: 'form' };
 				cancelled = true;
+				afterStop();
 				return;
 			}
 			done.url = URL.createObjectURL(done.blob);
@@ -695,6 +721,7 @@
 			if (isEngineErrorShape(err) && err.code === 'cancelled') {
 				phase = { kind: 'form' };
 				cancelled = true;
+				afterStop();
 				return;
 			}
 			phase = {
@@ -1108,10 +1135,18 @@
 								hint={redacting ? 'Always on when redacting.' : 'Author, title, dates and editing software.'}
 							/>
 							{#if scanned > 0}
-								<Toggle bind:checked={f.ocr} label={OCR_LABEL} hint={OCR_HINT} />
-								{#if f.ocr && ocrCapNotice(scanned, f.ocrAll && offerReadAll(scanned))}<p class="caption ocr-note">{ocrCapNotice(scanned, f.ocrAll && offerReadAll(scanned))}</p>{/if}
-								{#if f.ocr && offerReadAll(scanned)}
-									<div class="ocr-all"><Toggle bind:checked={f.ocrAll} label={readAllLabel(scanned)} hint={readAllHint(pagesToRead(scannedList, OCR_PAGE_MAX, keptScans), cores)} /></div>
+								<Toggle
+									checked={ocrOn}
+									onchange={(v) => {
+										ocrChoice = v;
+										f.ocr = v;
+									}}
+									label={OCR_LABEL}
+									hint={phone ? ocrPhoneHint(pagesToRead(scannedList, ocrPageLimit(f.ocrAll && offerReadAll(scanned, true), true), keptScans), cores) : OCR_HINT}
+								/>
+								{#if ocrOn && ocrCapNotice(scanned, f.ocrAll && offerReadAll(scanned, phone), phone)}<p class="caption ocr-note">{ocrCapNotice(scanned, f.ocrAll && offerReadAll(scanned, phone), phone)}</p>{/if}
+								{#if ocrOn && offerReadAll(scanned, phone)}
+									<div class="ocr-all"><Toggle bind:checked={f.ocrAll} label={readAllLabel(scanned, phone)} hint={readAllHint(pagesToRead(scannedList, ocrPageLimit(true, phone), keptScans), cores, phone)} /></div>
 								{/if}
 							{/if}
 							{#if bilevelCount > 0}
@@ -1160,7 +1195,7 @@
 			{#if phase.fitting && stepText}<p class="step">{stepText}</p>{/if}
 			{#if innerText}<p class="step">{innerText}</p>{/if}
 			{#if leftText}<p class="left num">{leftText}</p>{/if}
-			{#if ocrKeepOpen(progress) || ocrKeepOpen(step)}<p class="caption">Keep this tab open until it finishes.</p>{/if}
+			{#if ocrKeepOpen(progress, phone) || ocrKeepOpen(step, phone)}<p class="caption">Keep this tab open until it finishes.</p>{/if}
 			<p class="caption">Every export is re-opened and checked before you can save it.</p>
 		</div>
 	{:else if phase.kind === 'done'}
@@ -1236,6 +1271,7 @@
 			>
 		{:else if phase.kind === 'working'}
 			{#if abort}<Button variant="quiet" onclick={() => abort?.abort()}>Cancel</Button>{/if}
+			{#if abort && (ocrReading(progress) || ocrReading(step))}<Button variant="quiet" onclick={exportWithoutText}>Export without text</Button>{/if}
 			<Button variant="primary" loading>{progress?.stage === 'picture' ? 'Saving…' : 'Checking…'}</Button>
 		{:else if phase.kind === 'done'}
 			<Button variant="quiet" onclick={() => (open = false)}>{saved ? 'Done' : 'Close'}</Button>

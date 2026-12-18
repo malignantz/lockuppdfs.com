@@ -91,7 +91,7 @@ export class OcrCache {
 	hashOf(source: Source): Promise<string | null> {
 		let p = this.#hashes.get(source.id);
 		if (!p) {
-			p = source.kind === 'pdf' && source.bytes instanceof Uint8Array ? this.#hash(source.bytes).catch(() => null) : Promise.resolve(null);
+			p = source.kind !== 'blank' && source.bytes instanceof Uint8Array ? this.#hash(source.bytes).catch(() => null) : Promise.resolve(null);
 			this.#hashes.set(source.id, p);
 		}
 		return p;

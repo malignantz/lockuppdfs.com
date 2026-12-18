@@ -2843,5 +2843,26 @@
 				"w": 50.4
 			}
 		]
+	},
+	"photo-doc-1.jpg": {
+		"pixels": [
+			2550,
+			3300
+		],
+		"note": "OCR of photos: typed Letter page \"photographed\" at 300 ppi (turned 1.2°, uneven light, noise); readable, words in PHOTO_LINES"
+	},
+	"photo-doc-2.jpg": {
+		"pixels": [
+			2550,
+			3300
+		],
+		"note": "OCR of photos: the same page turned -0.8°, darker and noisier; readable"
+	},
+	"photo-low.jpg": {
+		"pixels": [
+			1275,
+			1650
+		],
+		"note": "OCR of photos: the same page at 150 ppi; not tried (resolution)"
 	}
 }

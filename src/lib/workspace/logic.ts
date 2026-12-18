@@ -709,7 +709,7 @@ export type OptionsResult = { ok: true; options: ExportOptions } | { ok: false; 
  */
 export function buildExportOptions(
 	f: ExportForm,
-	ctx: { pageCount: number; redactions: number; hasForm: boolean; blanks?: number; scanned?: number; bilevel?: number }
+	ctx: { pageCount: number; redactions: number; hasForm: boolean; blanks?: number; scanned?: number; bilevel?: number; phone?: boolean }
 ): OptionsResult {
 	const redacting = ctx.redactions > 0;
 	const options: ExportOptions = {
@@ -737,8 +737,9 @@ export function buildExportOptions(
 	if (f.keepBlanks && (ctx.blanks ?? 0) > 0 && !options.flattenForms) options.blankFields = true;
 	if (f.ocr && (ctx.scanned ?? 0) > 0) {
 		options.ocr = true;
-		// The engine reads the first 20 unless asked for more.
-		if (f.ocrAll) options.ocrPages = ocrPageLimit(true);
+		// The engine reads the first 20 unless asked for more; a phone asks for its own limit (10, with "Read all" 60).
+		if (f.ocrAll) options.ocrPages = ocrPageLimit(true, ctx.phone);
+		else if (ctx.phone) options.ocrPages = ocrPageLimit(false, true);
 	}
 	if (f.bilevel && (ctx.bilevel ?? 0) > 0) options.bilevel = true;
 	// Sent whether or not the dialog has counted oversized pictures yet: the engine decides.

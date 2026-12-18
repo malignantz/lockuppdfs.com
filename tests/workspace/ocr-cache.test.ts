@@ -32,8 +32,10 @@ describe('OCR cache', () => {
 		// The same file opened again (another source id) hits; another file misses.
 		expect((await c.get(src('a2', 'same bytes'), 2))?.sourceId).toBe('a2');
 		expect(await c.get(src('b', 'other bytes'), 2)).toBeNull();
-		// Image sources are never kept.
-		expect(await c.get({ ...a, id: 'img', kind: 'image' } as Source, 2)).toBeNull();
+		// Picture sources (photos of documents) are kept like PDFs: they are one-page PDFs.
+		expect((await c.get({ ...a, id: 'img', kind: 'image' } as Source, 2))?.sourceId).toBe('img');
+		// Blank pages never are.
+		expect(await c.get({ ...a, id: 'blank', kind: 'blank' } as Source, 2)).toBeNull();
 	});
 
 	it('keeps declines with their reason, but not failed readings or other versions', async () => {
