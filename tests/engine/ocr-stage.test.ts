@@ -345,7 +345,9 @@ describe('OCR stage', () => {
 		const src = await eng.openPdf(corpus('ocr-scans.pdf'), 'ocr-scans.pdf');
 		await expect(eng.exportPlan({ pages: [ref(src, 0)], options: opts() }, [src], [], {})).rejects.toMatchObject({ code: 'unsupported' });
 		expect(await eng.scannedPages(src)).toEqual([0, 1, 2, 7]);
-		expect(await eng.scannedPages({ ...src, kind: 'image' })).toEqual([]);
+		// A picture source is a one-page PDF and is offered on the same terms (2026-12-18); a blank page never.
+		expect(await eng.scannedPages({ ...src, kind: 'image' })).toEqual([0, 1, 2, 7]);
+		expect(await eng.scannedPages({ ...src, kind: 'blank' })).toEqual([]);
 	});
 
 	it('the final check fails when written words are not in the file', async () => {
